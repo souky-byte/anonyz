@@ -101,4 +101,19 @@ Penize vratte na ucet «UCET|${acct(43516078,'0100')}». Dekuji, «OSOBA|J. Vese
 Skupina DIČ ‹CZ699001234›, odběratel DIČ ‹CZ27654321›
 ‹Montáž› kotle ‹12 500 Kč›, materiál ‹3 420 Kč›, VS ‹20250447›
 Pasové číslo: «DOKLAD|41298833»`,
+'zalomeni': `Napište na «EMAIL|jan.maly@firma.cz». Děkuji předem. Nebo «EMAIL|info@firma.co.uk», případně «EMAIL|jana @ firma . cz».
+Telefonní číslo «TELEFON|776
+410 552», druhé «TELEFON|+420 603
+111 222», karta «KARTA|4111 1111 1111
+1111», účet IBAN «UCET|SK31 1200 0000
+1987 4263 7541».
+Počty kusů: ‹612
+340 ks›`,
+'deleni-slov': `Nájemkyně «OSOBA|Radoslava Přího‐
+dová» uzavírá smlouvu. ‹Smlu‐
+vní strany› potvrzují podmínky. ‹Smluvní strany› se dohodly.
+S paní «OSOBA|Příhodovou» jednal pan «OSOBA|Cha-
+loupka». Kauci převzal «OSOBA|Chaloupka», zbytek zaplatila «OSOBA|Přího‐
+dová» v hotovosti. ‹Pro-
+najímatel› souhlasí.`,
 };

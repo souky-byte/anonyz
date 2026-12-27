@@ -7,13 +7,14 @@ export const SECRETS = {
   pptx: ['Miloslava', 'Prezentov', 'Autor Prezentace', 'Bohdan', 'Snímkov', '608 111 999', 'Radomír', 'Odrážk', 'odrazka', 'Evženie', 'Poznámkov', '805305', 'Květoslav', 'Tabulkov', 'Lipová 14', '602 00', 'Hynek', 'Tvarov'],
   vzorce: ['Otýli', 'Listov', 'Quido', 'Bořek', '805305', '750714', '5.3.1980', '14.7.1975', '1980-03-05', '29285', 'C3%BD'],
   listy: ['"Eva"', 'Hodiny_Eva', 'Eva!', 'Horymír', 'Listopádek', 'Artagnan'],
+  deleni: ['Radoslav', 'Přího', 'dová', 'Jungman', 'Králov', '776', '410 552', 'Vlastimil', 'Cha‐', 'loupk'],
   eml: ['Bronislav', 'Poštovní', '604 222 111', 'Vít', 'Odesílač', 'odesilac', '203.0.113.77', '=?UTF-8'],
   html: ['Zoja', 'Zo<b>', 'Webov', 'zoja@', '605'],
   csv: ['Žížal', 'Růžen', '604111222', 'Šťastn', 'Řehoř', '604333444', '604 111 222'],
   xlsx: ['Dobromila', 'Sešitov', '777321654', 'Lesní 45', 'Ctirad', 'Buňka', '602111999', 'Větrná', 'Autor Sešitu', 'Vavřin', 'Komentář', '608 777 666'],
 };
 /** Co musí zůstat čitelné. */
-export const KEEP = { docx: ['45 000 Kč', 'Jméno', 'Ulice', 'Smlouva o dílo'], pdf: ['60 000 Kč', 'DAROVACÍ SMLOUVA'], png: ['25 000 Kč'], xlsx: ['Jméno', 'Mzda', '42000'], pptx: ['Hodnocení zaměstnanců 2025', 'Jméno', 'Adresa'], vzorce: ['Hrubá mzda', 'Mzdy celkem', '41250', '79750', 'Vážená paní'], listy: ['Souhrn', 'Hodiny', '31000', 'DPH'], eml: ['1 250 Kč', 'reklamaci'], html: ['Detail zákazníka', '980 Kč'], csv: ['Dluh'.toLowerCase()] };
+export const KEEP = { deleni: ['Nájemkyně', 'strany souhlasí', '12 500 Kč'], docx: ['45 000 Kč', 'Jméno', 'Ulice', 'Smlouva o dílo'], pdf: ['60 000 Kč', 'DAROVACÍ SMLOUVA'], png: ['25 000 Kč'], xlsx: ['Jméno', 'Mzda', '42000'], pptx: ['Hodnocení zaměstnanců 2025', 'Jméno', 'Adresa'], vzorce: ['Hrubá mzda', 'Mzdy celkem', '41250', '79750', 'Vážená paní'], listy: ['Souhrn', 'Hodiny', '31000', 'DPH'], eml: ['1 250 Kč', 'reklamaci'], html: ['Detail zákazníka', '980 Kč'], csv: ['Dluh'.toLowerCase()] };
 for (const o of [SECRETS, KEEP]) Object.assign(o, { odt: o.docx, doc: o.docx, rtf: o.docx, ods: o.xlsx });
 const unxml = (s) => s.replace(/&(lt|gt|quot|apos|amp);/g, (_, n) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' })[n]);
 export async function dump(buf) {

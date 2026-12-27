@@ -37,7 +37,12 @@ const OFFICIAL = /(?:IČO?|IČ|č\.\s?j\.|č\. ?jedn\.|sp\.\s?zn\.|zn\.|smlouv\p
 const NOT_MONEY = /^\s*(?:Kč|CZK|EUR|€|USD|,-|,–|%|m2|m²|kg|km|ks)/i;
 
 const RULES: Rule[] = ([
-  { type: 'EMAIL', re: /[\p{L}\p{N}._%+-]+\s?(?:@|\(at\)|\[at\]|\(zavináč\)|\[zavináč\])\s?[\p{L}\p{N}-]+(?:\s?(?:\.|\(dot\)|\(tečka\))\s?[\p{L}\p{N}-]+)*\.?\p{L}{2,}/giu },
+  // Mezera za tečkou jen u první části domény: v „jan@firma.cz. Děkuji“ už začíná další věta.
+  { type: 'EMAIL', re: /[\p{L}\p{N}._%+-]+\s?(?:@|\(at\)|\[at\]|\(zavináč\)|\[zavináč\])\s?[\p{L}\p{N}-]+(?:\s?(?:\.|\(dot\)|\(tečka\))\s?[\p{L}\p{N}-]+(?:(?:\.| \. |\s?(?:\(dot\)|\(tečka\))\s?)[\p{L}\p{N}-]+)*)?(?<=\p{L}{2})/giu },
+  // Čísla zalomená na konci řádku
+  { type: 'UCET', re: /\b[A-Z]{2}\d{2}(?:[ \n]?[A-Z0-9]{4}){3,7}(?:[ \n]?[A-Z0-9]{1,3})?\b/g, ok: (m) => m[0].includes('\n') && validIban(m[0]) },
+  { type: 'KARTA', re: /(?<![\d-])\d{4}(?:[ \n]\d{4}){3}(?![\d-])/g, ok: (m) => m[0].includes('\n') && luhn(m[0]) && /^[3-6]/.test(m[0]) },
+  { type: 'TELEFON', re: /(?<![\d/.,-])(?:(?:\+|00)42[01][ \n]?\d{3}[ \n]?\d{3}[ \n]?\d{3}|[67]\d{2}(?:\n\d{3} | \d{3}\n)\d{3})(?![\d/]|[ ]\d)/g, ok: (m, t, i) => m[0].includes('\n') && !OFFICIAL.test(before(t, i, 24)) && !NOT_MONEY.test(t.slice(i + m[0].length)) },
   { type: 'UCET', re: /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b/g, ok: (m, t, i) => validIban(m[0]) || /IBAN\W*$/i.test(before(t, i, 8)) },
   { type: 'UCET', re: /(?<![\d/-])(?:(\d{1,6}) ?[-–] ?)?(\d{2,10}) ?\/ ?(\d{4})(?![\d/])/g, ok: (m, t, i) => {
     if (OFFICIAL.test(before(t, i, 24))) return false;

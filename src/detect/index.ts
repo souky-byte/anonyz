@@ -66,7 +66,16 @@ function merge(list: Finding[], text: string): Finding[] {
 }
 
 const WORD = /\p{L}[\p{L}'’-]*/gu;
-const nameWords = (s: string) => [...s.matchAll(WORD)].map((m) => m[0]).filter((w) => w.length > 2 && !NOT_NAME.has(deaccent(w.toLowerCase())));
+/** Slovo rozdělené na konci řádku: „Přího-⏎dová“. */
+const joined = (s: string) => s.replace(/(?<=\p{L})[-‐\u00AD]\n(?=\p{Ll})/gu, '');
+/** Nález v první půlce rozděleného slova se protáhne na celé, aby druhá půlka nezůstala čitelná. Obyčejná slova („Smlu-⏎vní“) se vynechají. */
+const wholeWords = (text: string, list: Finding[]) => list.flatMap((f) => {
+  if (f.type !== 'OSOBA' && f.type !== 'ADRESA') return [f]; const m = /^[-‐\u00AD]?\n\p{Ll}+/u.exec(text.slice(f.end - (/[-‐\u00AD]/.test(text[f.end - 1]) ? 1 : 0), f.end + 40)); if (!m || !/[-‐\u00AD]/.test(m[0])) return [f];
+  const end = f.end - (/[-‐\u00AD]/.test(text[f.end - 1]) ? 1 : 0) + m[0].length; const last = joined(text.slice(f.start, end)).split(/\s+/).pop()!;
+  if (f.type === 'OSOBA' && !/\s/.test(text.slice(f.start, f.end).trim()) && (NOT_NAME.has(deaccent(last.toLowerCase())) || /(?:ní|ost|osti|ství|ova(?:t|l|li|né|ný))$/.test(last))) return [];
+  return [{ ...f, end }];
+});
+const nameWords = (s: string) => [...joined(s).matchAll(WORD)].map((m) => m[0]).filter((w) => w.length > 2 && !NOT_NAME.has(deaccent(w.toLowerCase())));
 
 /** Základy jmen nalezených v dokumentu, aby se hledaly i v ostatních. */
 export function knownNames(text: string, list: Finding[]): Map<string, boolean> {
@@ -85,9 +94,9 @@ export function propagate(text: string, list: Finding[], also: Iterable<[string,
   const taken = new Uint8Array(text.length); for (const f of list) taken.fill(1, f.start, f.end);
   for (const m of text.matchAll(PLACE_PHRASE)) taken.fill(1, m.index!, m.index! + m[0].length);
   const extra: Finding[] = [];
-  for (const m of text.matchAll(/(?<![\p{L}\p{N}])\p{Lu}[\p{L}'’-]*/gu)) {
-    const s = m.index!, e = s + m[0].length; if (taken[s] || m[0].length < 3 || NOT_NAME.has(deaccent(m[0].toLowerCase()))) continue;
-    if (known.has(stem(m[0]))) extra.push({ type: 'OSOBA', start: s, end: e, sure: known.get(stem(m[0]))!, by: 'výskyt' });
+  for (const m of text.matchAll(/(?<![\p{L}\p{N}])\p{Lu}(?:[\p{L}'’-]*?[-‐\u00AD]\n\p{Ll}+|[\p{L}'’-]*)/gu)) {
+    const s = m.index!, e = s + m[0].length, w = joined(m[0]); if (taken[s] || w.length < 3 || NOT_NAME.has(deaccent(w.toLowerCase()))) continue;
+    if (known.has(stem(w))) extra.push({ type: 'OSOBA', start: s, end: e, sure: known.get(stem(w))!, by: 'výskyt' });
   }
   const all = [...list, ...extra].sort((a, b) => a.start - b.start); const out: Finding[] = [];
   for (const f of all) { const p = out[out.length - 1]; if (p?.type === 'OSOBA' && f.type === 'OSOBA' && /^(?:[ ]|\p{Lu}\. ?| \p{Lu}\. )$/u.test(text.slice(p.end, f.start))) { p.end = f.end; p.sure ||= f.sure; } else out.push({ ...f }); }
@@ -115,7 +124,7 @@ export function detect(text: string, model: ModelSpan[], hints: Finding[] = []):
   // Osoba uvnitř adresy („Masarykova 5“) je název ulice, ne člověk; „Jan Novák, Horní 7“ se naopak rozdělí.
   const persons = kept.filter((f) => f.type === 'OSOBA' && f.sure && nameWords(text.slice(f.start, f.end)).some((w) => FIRST_NAMES.has(stem(w))));
   const split = kept.flatMap((f) => { if (f.type !== 'ADRESA') return [f]; const p = persons.find((x) => x.start <= f.start && x.end > f.start && x.end < f.end); return p ? [{ ...f, start: p.end + (/^[ ,]*/.exec(text.slice(p.end))![0].length) }] : [f]; });
-  const main = repeat(text, propagate(text, merge(split, text)));
+  const main = repeat(text, propagate(text, merge(wholeWords(text, split), text)));
   const taken = new Uint8Array(text.length); for (const f of main) taken.fill(1, f.start, f.end);
   for (const f of runExtras(text)) if (!taken.subarray(f.start, f.end).includes(1)) { taken.fill(1, f.start, f.end); main.push(f); }
   return main.sort((a, b) => a.start - b.start);
