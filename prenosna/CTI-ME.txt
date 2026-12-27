@@ -12,11 +12,17 @@ INSTALACE DO POČÍTAČE (nepovinná, bez práv správce)
 Windows:       spusťte instalovat-windows.cmd
 macOS, Linux:  v terminálu spusťte  sh instalovat-linux-macos.sh
 
+VLASTNÍ NASTAVENÍ
+V aplikaci otevřete Nastavení. Můžete zadat slova, která se mají skrýt vždy
+nebo nikdy, a nastavení uložit do souboru. Volba „Vytvořit kopii aplikace
+s nastavením“ vyrobí nový anonyz.html pro kolegy nebo na jiný počítač.
+
 BEZPEČNOST
 - Aplikace nemá přístup k síti. Dokumenty zpracuje prohlížeč přímo v počítači.
 - Uložené dokumenty a převodní klíč najdete mezi staženými soubory počítače,
   ne na flashce. Na cizím počítači je po práci smažte i z koše.
-- Převodní klíč obsahuje všechny skryté údaje. Nikomu ho neposílejte.
+- Převodní klíč obsahuje všechny skryté údaje a soubor .anonyz s rozdělanou
+  prací i celé dokumenty. Chraňte je heslem a nikomu je neposílejte.
 - Program může něco přehlédnout. Každý dokument před uložením projděte.
 
 OVĚŘENÍ SOUBORŮ

@@ -1,0 +1,28 @@
+# HTTPS a přihlášení. Spuštění z kořenové složky projektu:
+#   docker compose -f compose.yaml -f nasazeni/https/compose.yaml up -d
+services:
+  anonyz:
+    # Dovnitř vede cesta jen přes proxy
+    ports: !reset []
+  proxy:
+    image: caddy:2-alpine
+    ports: ["${ANONYZ_ADRESA:-127.0.0.1}:443:443"]
+    environment:
+      ANONYZ_DOMENA: ${ANONYZ_DOMENA:?Doplňte do .env jméno serveru, třeba anonyz.firma.local}
+      ANONYZ_CERTIFIKAT: ${ANONYZ_CERTIFIKAT:-internal}
+      ANONYZ_JMENO: ${ANONYZ_JMENO:?Doplňte do .env přihlašovací jméno}
+      ANONYZ_HESLO_OTISK: ${ANONYZ_HESLO_OTISK:?Doplňte do .env otisk hesla v apostrofech}
+    volumes:
+      - ./nasazeni/https/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./nastaveni:/nastaveni:ro
+      - caddy:/data
+    networks: [bez-internetu]
+    depends_on: { anonyz: { condition: service_healthy } }
+    read_only: true
+    tmpfs: [/config, /tmp]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+volumes:
+  caddy:

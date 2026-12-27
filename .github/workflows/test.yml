@@ -15,6 +15,9 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium && npm run test:files
       - run: npm run test:api
+      - run: npm run test:cli
+      - run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui poppler-utils
+      - run: npm run test:office
       - uses: actions/upload-artifact@v7
         with: { name: anonyz, path: "dist/anonyz*" }
   prohlizece:
@@ -37,6 +40,9 @@ jobs:
       - run: npx playwright install --with-deps chromium ${{ matrix.prohlizec }} && npm run test:files
       - run: node test/e2e.mjs ${{ matrix.prohlizec }}
         env: { SOUBEZNE: 2 }
+      # Příkazová řádka se chová jinak hlavně ve Windows (cesty, přejmenování souborů)
+      - run: npm run test:cli
+        if: matrix.prohlizec == 'chromium'
   docker:
     runs-on: ubuntu-latest
     env: { ANONYZ_API_KEY: jen-pro-test-v-ci-0123456789 }
@@ -47,3 +53,9 @@ jobs:
       - run: npm ci --ignore-scripts && npx playwright install --with-deps chromium && npm run test:files
       - run: docker compose up -d --build --wait
       - run: node test/api.mjs http://127.0.0.1:8080 "$ANONYZ_API_KEY"
+      - name: Hlídaná složka
+        run: |
+          mkdir -p data/vstup && cp test/files/zakerny.docx test/files/zakerny.pdf data/vstup/
+          ANONYZ_UZIVATEL="$(id -u):$(id -g)" docker compose --profile slozka up -d slozka
+          timeout 90 sh -c 'until [ "$(ls data/hotovo 2>/dev/null | wc -l)" = 2 ]; do sleep 1; done' || { docker compose logs slozka; exit 1; }
+          test "$(ls data/vystup data/ke-kontrole 2>/dev/null | grep -c dokument-anonymni)" = 2 && cat data/protokol.csv

@@ -37,7 +37,12 @@ const OFFICIAL = /(?:IČO?|IČ|č\.\s?j\.|č\. ?jedn\.|sp\.\s?zn\.|zn\.|smlouv\p
 const NOT_MONEY = /^\s*(?:Kč|CZK|EUR|€|USD|,-|,–|%|m2|m²|kg|km|ks)/i;
 
 const RULES: Rule[] = ([
-  { type: 'EMAIL', re: /[\p{L}\p{N}._%+-]+\s?(?:@|\(at\)|\[at\]|\(zavináč\)|\[zavináč\])\s?[\p{L}\p{N}-]+(?:\s?(?:\.|\(dot\)|\(tečka\))\s?[\p{L}\p{N}-]+)*\.?\p{L}{2,}/giu },
+  // Mezera za tečkou jen u první části domény: v „jan@firma.cz. Děkuji“ už začíná další věta.
+  { type: 'EMAIL', re: /[\p{L}\p{N}._%+-]+\s?(?:@|\(at\)|\[at\]|\(zavináč\)|\[zavináč\])\s?[\p{L}\p{N}-]+(?:\s?(?:\.|\(dot\)|\(tečka\))\s?[\p{L}\p{N}-]+(?:(?:\.| \. |\s?(?:\(dot\)|\(tečka\))\s?)[\p{L}\p{N}-]+)*)?(?<=\p{L}{2})/giu },
+  // Čísla zalomená na konci řádku
+  { type: 'UCET', re: /\b[A-Z]{2}\d{2}(?:[ \n]?[A-Z0-9]{4}){3,7}(?:[ \n]?[A-Z0-9]{1,3})?\b/g, ok: (m) => m[0].includes('\n') && validIban(m[0]) },
+  { type: 'KARTA', re: /(?<![\d-])\d{4}(?:[ \n]\d{4}){3}(?![\d-])/g, ok: (m) => m[0].includes('\n') && luhn(m[0]) && /^[3-6]/.test(m[0]) },
+  { type: 'TELEFON', re: /(?<![\d/.,-])(?:(?:\+|00)42[01][ \n]?\d{3}[ \n]?\d{3}[ \n]?\d{3}|[67]\d{2}(?:\n\d{3} | \d{3}\n)\d{3})(?![\d/]|[ ]\d)/g, ok: (m, t, i) => m[0].includes('\n') && !OFFICIAL.test(before(t, i, 24)) && !NOT_MONEY.test(t.slice(i + m[0].length)) },
   { type: 'UCET', re: /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b/g, ok: (m, t, i) => validIban(m[0]) || /IBAN\W*$/i.test(before(t, i, 8)) },
   { type: 'UCET', re: /(?<![\d/-])(?:(\d{1,6}) ?[-–] ?)?(\d{2,10}) ?\/ ?(\d{4})(?![\d/])/g, ok: (m, t, i) => {
     if (OFFICIAL.test(before(t, i, 24))) return false;
@@ -45,14 +50,14 @@ const RULES: Rule[] = ([
     return BANKS.has(m[3]) && m[2].length >= 6 && mod11(m[2]) && (!m[1] || mod11(m[1]));
   } },
   { type: 'KARTA', re: /(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])/g, ok: (m, t, i) => luhn(m[0]) && /^[3-6]/.test(m[0]) && !/EAN|EIC|IMEI/i.test(before(t, i, 30)) },
-  { type: 'DIC', re: /\b(?:CZ|SK)\s?(\d{9,10})\b/g, ok: (m) => validBirthNumber(m[1]) },
+  { type: 'DIC', re: /\b(?:CZ|SK)\s?(\d{9,10})\b/g, ok: (m, t, i) => validBirthNumber(m[1]) || (/(?:DIČ|IČ DPH)\s*[:|;]?\s*$/i.test(before(t, i, 12)) && m[0].startsWith('CZ') && !m[1].startsWith('699')) }, // 699… je skupina firem
   { type: 'RC', re: /(?<![\d/-])\d{6}\s?\/\s?\d{3,4}(?![\d/])/g, ok: (m, t, i) => validBirthNumber(m[0]) || (/(?:r\.\s?č|rč|rodn)[^\d\n]{0,14}$/i.test(before(t, i, 24)) ? true : /^\d{2}(?:[0257][1-9]|[1368][0-2])/.test(m[0]) && !OFFICIAL.test(before(t, i, 24)) ? 'maybe' : false) },
   { type: 'RC', re: /(?:\br\.\s?č\.|\bRČ|\brodn\p{L}+ čísl\p{L}+|čísl\p{L}+ pojištěnce|\brodne cislo)\s*[:;|]?\s*(\d{6}\s?\/?\s?\d{3,4})(?!\d)/giu, group: 1 },
   { type: 'RC', re: /(?<![\d/.,-])\d{10}(?![\d/])/g, ok: (m, t, i) => validBirthNumber(m[0]) && !OFFICIAL.test(before(t, i, 24)) && !NOT_MONEY.test(t.slice(i + 10)) && 'maybe' },
   { type: 'TELEFON', re: /(?<![\d/.,-])(?:\(?(?:\+|00)\d{2,3}\)?[ -]?)(?:\d[ -]?){6,11}\d(?![\d/])/g },
-  { type: 'TELEFON', re: /(?<![\d/.,-])[2-9]\d{2}([ -/]?)\d{3}[ -]?\d{3}(?![\d/]|[ ]\d{3}(?!\d))/g, ok: (m, t, i) => {
+  { type: 'TELEFON', re: /(?<![\d/.,-]|CZ|SK)[2-9]\d{2}([ -/]?)\d{3}[ -]?\d{3}(?![\d/]|[ ]\d{3}(?!\d))/g, ok: (m, t, i) => {
     const b = before(t, i, 30);
-    if (OFFICIAL.test(b) || NOT_MONEY.test(t.slice(i + m[0].length))) return false;
+    if (OFFICIAL.test(b) || NOT_MONEY.test(t.slice(i + m[0].length)) || /(?:\bOP|občansk\p{L}+ průkaz\p{L}*|\bpasu?|\bŘP)\s*(?:č\.?|čísl\p{L}*)?\s*[:|]?\s*$/iu.test(b)) return false;
     if (/(?:tel|mob|telef|volej|volat|gsm|kontakt|zavolej|phone|č\.)[^\d\n]{0,18}$/i.test(b)) return !/(?:OP|pas\p{L}*|průkaz\p{L}*|smlouv\p{L}*)[^\d]{0,6}$/iu.test(b);
     return /^[67]/.test(m[0]) || 'maybe';
   } },
@@ -64,7 +69,7 @@ const RULES: Rule[] = ([
   { type: 'SPZ', re: /\b\d[A-Z][A-Z0-9] ?\d{4}\b/g },
   { type: 'SPZ', re: /\b(?=[A-HJ-NPR-Z0-9]*\d)(?=[A-HJ-NPR-Z0-9]*[A-Z]{2})[A-HJ-NPR-Z0-9]{17}\b/g },
   { type: 'DS', re: /(?:datov\p{L}+ schránk\p{L}+|\bID ?DS|\bDS)[^\n:]{0,20}:?\s*(?:ID\s*)?\b((?=[a-z0-9]*[a-z])(?=[a-z0-9]*\d)[a-z0-9]{7})\b/giu, group: 1 },
-  { type: 'DOKLAD', re: /(?:\bOP\b|občansk\p{L}+ průkaz\p{L}*|\bpas(?:u|sport)?\b|passport|cestovní\p{L}* doklad\p{L}*|\bŘP\b|řidičsk\p{L}+ průkaz\p{L}*)(?:\s*(?:č(?:ísl\p{L}*)?|no|nr)?\.?)?\s*[:|]?\s*((?=[A-Z0-9 ]*\d{3})[A-Z]{0,3}[ ]?\d[\d ]{4,10}\d)/giu, group: 1 },
+  { type: 'DOKLAD', re: /(?:\bOP\b|občansk\p{L}+ průkaz\p{L}*|\bpas(?:u|sport)?\b|passport|cestovní\p{L}* doklad\p{L}*|\bŘP\b|řidičsk\p{L}+ průkaz\p{L}*|pasov\p{L}+(?= čísl))(?:\s*(?:č(?:ísl\p{L}*)?|no|nr)?\.?)?\s*[:|]?\s*((?=[A-Z0-9 ]*\d{3})[A-Z]{0,3}[ ]?\d[\d ]{4,10}\d)/giu, group: 1 },
   { type: 'ID', re: /(?:čísl\p{L}+ (?:zákazník\p{L}*|klient\p{L}*|pacient\p{L}*|člen\p{L}*|odběrn\p{L}+ míst\p{L}*)|(?:zákaznick|klientsk|člensk|osobní|služební)\p{L}* číslo|\bos\. ?č\.|\bsl\. ?č\.|(?:pojistn\p{L}+ smlouv\p{L}+)|\bEAN\b[^\n:]{0,25}|\bEIC\b)(?: je| č\.)?\s*[:|]?\s*((?=[\w-]*\d)[A-Z0-9][\w-]{3,20})/giu, group: 1 },
   { type: 'NAROZENI', re: /(?:\bnar(?:oz\p{L}*|od\p{L}*)?\b\.?|\bn\.|datum\s+naroz\p{L}+|datum\s+naroden\p{L}+|\bborn(?: on)?|geboren(?: am)?|date of birth|\*)\s*(?:dne|dňa|v roce|r\.)?\s*[:|]?\s*(\d{1,2}\s?[./]\s?\d{1,2}\s?[./]\s?\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}\.? \p{L}{3,9} \d{4}|(?:19|20)\d{2}(?!\d))/giu, group: 1 },
   { type: 'PROFIL', re: /(?<![\p{L}\p{N}.@])@[A-Za-z][\w.]{2,30}(?<!\.)/gu },
@@ -81,14 +86,18 @@ const TITLE = `(?:Mgr|Ing|Bc|MUDr|MDDr|MVDr|JUDr|PhDr|RNDr|PaedDr|PharmDr|ThDr|d
 const PERSON_CTX: Rule[] = [
   { type: 'OSOBA', re: new RegExp(`(?<!\\p{L})(?:${TITLE}\\s+)+(${NAME}(?:[ \\t]${NAME}){0,2})`, 'gu'), group: 1 },
   { type: 'OSOBA', re: new RegExp(`(?<!\\p{L})(?:[Pp]ane?|[Pp]an[aeiíu]|[Pp]anem|[Ss]lečn\\p{L}+|[Hh]err[n]?|[Ff]rau|[Ss]věd(?:ek|kyně)|[Pp]ředsed\\p{L}+|[Mm]anžel\\p{L}*|[Ss]yn\\p{L}*|[Dd]cer\\p{L}*|[Vv]nu[kč]\\p{L}*|[Mm]atk\\p{L}+|[Oo]t(?:ec|c\\p{L}+)|[Jj]ednatel\\p{L}*|[Ss]taros\\p{L}+|[Mm]ístostaros\\p{L}+|[Zz]apsala?|[Vv]yřizuje|[Vv]ystavila?|[Rr]ozen\\p{L}+|[Vv]lastník\\p{L}*|[Jj]menuji se|[Zz]vonek je)[:,]?\\s+(?:${TITLE}\\s+)*(${NAME}(?:[ \\t]${NAME}){0,2})`, 'gu'), group: 1 },
+  // Kdo píše v chatu: „[9:15] Míša: …“. Neznámé slovo jen tehdy, když se opakuje, jinak by to mohl být program schůze.
+  { type: 'OSOBA', re: new RegExp(`(?<=^[^\\p{L}\\n]{0,24}\\d{1,2}[:.]\\d{2}(?::\\d{2})?[ \\t]*[\\])–-]?[ \\t]*)(${CAP}(?: ${CAP})?)(?=:[ \\t])`, 'gmu'), group: 1, ok: (m, t) => FIRST_NAMES.has(stem(m[1].split(' ')[0])) || (t.split(m[1] + ': ').length > 2 && 'maybe') },
   // „Josefu a Marii Vaňkovým“
+  // „S Krupičkovou jednal“: příjmení s ženskou koncovkou uvnitř věty. Na začátku věty bývá i „Cenová nabídka“.
+  { type: 'OSOBA', re: /(?<=\p{Ll},? |(?:^|[.!?\n] ?)(?:Se?|Ke?|Od?|U|Pro|Za|Po|Podle|Před|Proti) )\p{Lu}\p{Ll}{2,}ov(?:á|é|ou)(?!\p{L})/gu, ok: (m) => (/^(?:Králov|Ledov|Růžov|Hradcov)/.test(m[0]) ? false : 'maybe') },
   { type: 'OSOBA', re: new RegExp(`(?<!\\p{L})${CAP} a ${CAP} ${CAP}`, 'gu'), ok: (m) => { const w = m[0].split(/\s+/); return FIRST_NAMES.has(stem(w[0])) && FIRST_NAMES.has(stem(w[2])); } },
 ];
 
 const isNameWord = (w: string) => !NOT_NAME.has(deaccent(w.toLowerCase()).replace(/\.$/, ''));
 const LABEL_PERSON = /^(?:jméno(?: a příjmení|,? příjmení)?|příjmení(?: a jméno)?|titul,? jméno|zákazník|klient(?:ka)?|pacient(?:ka)?|zaměstnanec|žák(?:yně)?|student(?:ka)?|dítě|pojištěn\p{L}+|zástupce|kontaktní osoba|řidič(?:ka)?|vlastník|name)$/iu;
 const LABEL_ADDRESS = /^(?:ulice(?: a č\p{L}*\.?(?: ?p\.)?)?|č\. ?p\.|číslo popisné|obec|město|psč(?: a (?:obec|město))?|(?:trvalé |přechodné )?(?:bydliště|bytem)|(?:trvalá |doručovací |korespondenční |kontaktní )?adresa(?: \p{L}+)?|místo (?:trvalého )?pobytu|trvalý pobyt|address|street|city)$/iu;
-export const ANY_LABEL = (s: string) => LABEL_PERSON.test(s) || LABEL_ADDRESS.test(s) || /^(?:rodné číslo|datum narození|narození|telefon|mobil|e-?mail|mzda|poznámka|číslo [\p{L} ]+)$/iu.test(s);
+export const ANY_LABEL = (s: string) => LABEL_PERSON.test(s) || LABEL_ADDRESS.test(s) || /^(?:rodné číslo|datum narození|narození|telefon|mobil|e-?mail|(?:hrubá |čistá )?mzda|odměna|oslovení|vážen[áýí]|poznámka|číslo [\p{L} ]+)$/iu.test(s);
 const COMPANY = /(?:s\.\s?r\.\s?o\.|spol\. s|a\.\s?s\.|\bSE\b|z\.\s?[súp]\.|v\.\s?o\.\s?s\.|k\.\s?s\.|o\.\s?p\.\s?s\.|Ltd|GmbH|Inc\.|s\.\s?p\.|p\.\s?o\.|\p{L}*[Úú]řad\p{L}*|[Ss]oud(?:em|u)?(?!\p{L})|[Mm]inisterstv\p{L}+|se sídlem|sídlo)/gu;
 const PERSONAL_ADDR = /byt(?:em|om)|bydl|pobyt|hlášen|narozen|nar\./iu;
 
@@ -147,6 +156,22 @@ export function runRules(text: string): Finding[] {
   return out;
 }
 
+const MONTH = '(?:ledna|února|března|dubna|května|června|července|srpna|září|října|listopadu|prosince|januára|februára|marca|apríla|mája|júna|júla|augusta|septembra|októbra|novembra|decembra)';
+const EXTRAS: Rule[] = ([
+  { type: 'ICO', re: /\bIČ(?:O|\b)\s*:?\s*(\d{2,3} ?\d{3} ?\d{3})(?!\d)/gu, group: 1 },
+  { type: 'ICO', re: /\b(?:CZ|SK) ?\d{8,10}\b/g },
+  { type: 'CASTKA', re: /(?<![\d.,/])(?:\d{1,3}(?:[ .\u00a0\u202f]\d{3})+|\d+)(?:[,.]\d{1,2})?(?:,[-–]+)?(?:\s?(?:tis\.|mil\.|mld\.|tisíc|milion\p{L}*|miliard\p{L}*))?\s?(?:Kč|CZK|EUR|eur\p{L}*|€|USD|\$|korun\p{L}*)(?!\p{L})/gu },
+  { type: 'CASTKA', re: /(?<![\d.,/])\d{1,3}(?:[ .\u00a0\u202f]?\d{3})*,[-–]+/g },
+  { type: 'CASTKA', re: /(?:Kč|CZK|EUR|€|USD|\$)\s?\d{1,3}(?:[ .,\u00a0]?\d{3})*(?:[,.]\d{1,2})?(?!\d)/g },
+  { type: 'CASTKA', re: /\(\s*slovy:?\s+([^)\n]{3,120})\)/giu, group: 1 },
+  { type: 'DATUM', re: new RegExp(`(?<![\\d.])\\d{1,2}\\.\\s?(?:\\d{1,2}\\.\\s?(?:\\d{4}|\\d{2}(?!\\d))|${MONTH}(?:\\s\\d{4})?)(?!\\d)`, 'giu') },
+  { type: 'DATUM', re: /(?<!\d)(?:19|20)\d{2}-\d{2}-\d{2}(?!\d)/g },
+] as Rule[]).map((r) => ({ ...r, re: czechBoundaries(r.re) }));
+/** Částky, data a IČO: hledají se vždy, ale skrývají se jen na přání. */
+export function runExtras(text: string): Finding[] {
+  return EXTRAS.flatMap((r) => [...text.matchAll(r.re)].map((m): Finding => { const v = r.group ? m[r.group] : m[0]; const start = m.index! + (r.group ? m[0].lastIndexOf(v) : 0); return { type: r.type, start, end: start + v.trimEnd().length, sure: true, by: 'pravidlo' }; }));
+}
+
 /** Z úseku odřízne slova, která jménem nejsou („Paní“, „Smlouva“). */
 export function nameParts(text: string, start: number, end: number): [number, number][] {
   const parts: [number, number][] = []; let cur: [number, number] | null = null;
@@ -175,7 +200,7 @@ function labelled(text: string, add: Add) {
   tables(lines, add);
 }
 
-const COLUMN: [RegExp, PiiType][] = [[/^(?:jméno|příjmení|jméno a příjmení|příjmení a jméno|zaměstnanec|žák|student|klient|pacient|name|first name|last name)$/iu, 'OSOBA'], [/^(?:datum )?naroz\p{L}*$/iu, 'NAROZENI'], [/^(?:adresa|bydliště|ulice|obec|město|psč|address)$/iu, 'ADRESA'], [/^(?:tel\p{L}*\.?|mobil|phone)$/iu, 'TELEFON'], [/^(?:rč|r\. ?č\.|rodné číslo)$/iu, 'RC'], [/^(?:účet|číslo účtu|iban)$/iu, 'UCET'], [/^(?:osobní číslo|os\. ?č\.|číslo zákazníka|číslo klienta)$/iu, 'ID']];
+export const COLUMN: [RegExp, PiiType][] = [[/^(?:jméno|příjmení|jméno a příjmení|příjmení a jméno|zaměstnanec|žák|student|klient|pacient|name|first name|last name)$/iu, 'OSOBA'], [/^(?:datum )?naroz\p{L}*$/iu, 'NAROZENI'], [/^(?:adresa|bydliště|ulice|obec|město|psč|address)$/iu, 'ADRESA'], [/^(?:tel\p{L}*\.?|mobil|phone)$/iu, 'TELEFON'], [/^(?:rč|r\. ?č\.|rodné číslo)$/iu, 'RC'], [/^(?:účet|číslo účtu|iban)$/iu, 'UCET'], [/^(?:osobní číslo|os\. ?č\.|číslo zákazníka|číslo klienta)$/iu, 'ID']];
 /** Tabulky s hlavičkou (CSV, TSV, „|“): typ sloupce platí pro celý sloupec. */
 function tables(lines: { s: number; l: string }[], add: Add) {
   for (let i = 0; i < lines.length - 1; i++) for (const d of ['|', '\t', ';', ',']) {

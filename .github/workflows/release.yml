@@ -1,0 +1,29 @@
+name: Vydání
+# Spustí se značkou, třeba v0.2.0. Vytvoří koncept vydání, zveřejní ho až člověk.
+on: { push: { tags: ["v*"] } }
+permissions: { contents: write }
+jobs:
+  vydani:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - run: npm ci --ignore-scripts && npm run vendor && npm run check && npm run package
+      - run: npm test
+      - run: npx playwright install --with-deps chromium && npm run test:files
+      - run: npm run test:api && npm run test:cli && node test/e2e.mjs chromium
+        env: { SOUBEZNE: 2 }
+      - name: Obraz pro Docker
+        run: |
+          V=${GITHUB_REF_NAME#v}
+          docker compose build anonyz
+          docker save "anonyz:$V" | gzip -9 > "dist/anonyz-$V-docker.tar.gz"
+          cd dist && sha256sum "anonyz-$V-docker.tar.gz" >> SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Koncept vydání
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V=${GITHUB_REF_NAME#v}
+          awk -v v="## $V" '$0==v{on=1;next} /^## /{on=0} on' CHANGELOG.md > poznamky.md
+          gh release create "$GITHUB_REF_NAME" --draft --title "Anonyz $V" --notes-file poznamky.md dist/anonyz.html "dist/anonyz-$V.zip" "dist/anonyz-$V-docker.tar.gz" dist/SHA256SUMS.txt dist/server/data/openapi.json

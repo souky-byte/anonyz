@@ -89,4 +89,31 @@ Hlasování: «OSOBA|Svoboda» pro, «OSOBA|Horák» proti. Zapsala Bc. «OSOBA|
 'bez-diakritiky': `Dobry den, jmenuji se «OSOBA|Jaroslav Vesely», bydlim na adrese «ADRESA|Hlavni trida 45, 708 00 Ostrava» a chci reklamovat boty z objednavky ‹20250388›.
 Rodne cislo «RC|${rc(1972,4,9,0,222)}» uvadim kvuli smlouve. Volejte prosim na «TELEFON|731 222 333» nebo pani «OSOBA|Vesele» na «TELEFON|731222334».
 Penize vratte na ucet «UCET|${acct(43516078,'0100')}». Dekuji, «OSOBA|J. Vesely»`,
+'chat': `[9:14] «OSOBA|Terka»: ahoj, volal ti ten «OSOBA|Bořek» z ‹pojišťovny›?
+[9:15] «OSOBA|Míša»: jo, mám mu poslat smlouvu a číslo OP «DOKLAD|214587963»
+[9:16] «OSOBA|Terka»: pošli to na «EMAIL|borek.sykora@pojistovna-xy.cz» nebo whatsapp «TELEFON|777-222-333»
+[9:20] «OSOBA|Míša»: heslo k tomu zipu je «TAJNE|Slunce2024!»`,
+'program-dne': `Program školení
+9:00 ‹Zahájení›: přivítání hostů
+10:30 ‹Přestávka›: káva v přízemí
+12:00 ‹Oběd›: jídelna ve druhém patře`,
+'zivnostnik': `Dodavatel: «OSOBA|Tomáš Rybníček», «ADRESA|Lipová 23, 466 01 Jablonec nad Nisou», ‹IČO 73918264›, DIČ «DIC|CZ8204113321»
+Skupina DIČ ‹CZ699001234›, odběratel DIČ ‹CZ27654321›
+‹Montáž› kotle ‹12 500 Kč›, materiál ‹3 420 Kč›, VS ‹20250447›
+Pasové číslo: «DOKLAD|41298833»`,
+'zalomeni': `Napište na «EMAIL|jan.maly@firma.cz». Děkuji předem. Nebo «EMAIL|info@firma.co.uk», případně «EMAIL|jana @ firma . cz».
+Telefonní číslo «TELEFON|776
+410 552», druhé «TELEFON|+420 603
+111 222», karta «KARTA|4111 1111 1111
+1111», účet IBAN «UCET|SK31 1200 0000
+1987 4263 7541».
+Počty kusů: ‹612
+340 ks›`,
+'deleni-slov': `Nájemkyně «OSOBA|Radoslava Přího‐
+dová» uzavírá smlouvu. ‹Smlu‐
+vní strany› potvrzují podmínky. ‹Smluvní strany› se dohodly.
+S paní «OSOBA|Příhodovou» jednal pan «OSOBA|Cha-
+loupka». Kauci převzal «OSOBA|Chaloupka», zbytek zaplatila «OSOBA|Přího‐
+dová» v hotovosti. ‹Pro-
+najímatel› souhlasí.`,
 };

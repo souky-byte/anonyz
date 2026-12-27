@@ -1,0 +1,18 @@
+{
+ "format": "anonyz-nastaveni",
+ "verze": 1,
+ "skryt": ["Projekt Leden", "Krupičk*"],
+ "nechat": ["Městský úřad Lhotka", "Jan Novák"],
+ "vzory": [
+  { "nazev": "Číslo zaměstnance", "vzor": "ZAM-#####" },
+  { "nazev": "Spisová značka", "vzor": "/SP-\\d{4}\\/\\d+/" }
+ ],
+ "druhy": { "FIRMA": false, "CASTKA": false },
+ "nahrazeni": "pruh",
+ "obrazky": "odstranit",
+ "cislaVTabulkach": "nechat",
+ "nazvySouboru": "obecne",
+ "organizace": "Městský úřad Lhotka",
+ "pokyny": "S dotazy na podatelnu, linka 123. Hotové dokumenty ukládejte do složky Zveřejnit.",
+ "zamceno": false
+}

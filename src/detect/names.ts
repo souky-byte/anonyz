@@ -42,8 +42,8 @@ Kovács Horváth Tóth Varga Nagy Baláž Molnár Szabó Balog Lukáč Kováč K
 
 /** Slova s velkým písmenem, která sama nejsou jménem člověka. */
 export const NOT_NAME = new Set(`
-smlouva smlouvy kupni najemni pracovni darovaci prodavajici kupujici pronajimatel najemce zamestnavatel zamestnanec objednatel zhotovitel dodavatel odberatel darce obdarovany veritel dluznik
-jmeno prijmeni adresa telefon tel mobil email e-mail narozeni narozen narozena datum rodne cislo bydliste ulice obec mesto psc stat okres kraj pacient klient klientka zakaznik uzivatel vec predmet popis cena mzda plat
+montaz demontaz oprava opravy servis revize doprava material instalace dodavka prace smlouva smlouvy kupni najemni pracovni darovaci prodavajici kupujici pronajimatel najemce zamestnavatel zamestnanec objednatel zhotovitel dodavatel odberatel darce obdarovany veritel dluznik
+jmeno prijmeni adresa telefon tel mobil email e-mail narozeni narozen narozena datum rodne cislo bydliste ulice obec mesto psc stat okres kraj pacient klient klientka zakaznik uzivatel vec predmet popis cena mzda mzdy mezd platy odmena odmeny osloveni celkem soucet souhrn prehled mesic tyden rok hodiny uvazek smena oddeleni pozice funkce dluh projekt akce spis zakazka hotel budova klinika kod nazev skupina tym plat
 ceska republika praha brno ostrava plzen olomouc liberec okresni krajsky mestsky soud urad ministerstvo policie rozsudek usneseni zakon obcansky zakonik notar exekutor
 dobry den dekuji prosim zdravim ahoj ano ne dne za ve na do od po pri podle pokud kdyz jak co kde kontakt poznamka priloha strana clanek cast svedek svedkyne ridic ridicka starosta mistostarosta mistostarostka reditel reditelka predseda jednatel zapsala zapsal vystavil vystavila vyrizuje vyridil vyridila schvalil schvalila podepsal podepsala overil overila zpracoval zpracovala kontroloval kontrolovala prevzal prevzala predal predala
 leden unor brezen duben kveten cerven cervenec srpen zari rijen listopad prosinec pondeli utery streda ctvrtek patek sobota nedele hlasovani pritomni skoda skoda-auto zs ms info warn error debug server
