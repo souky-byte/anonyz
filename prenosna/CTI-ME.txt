@@ -1,0 +1,27 @@
+ANONYZ: anonymizace dokumentů bez internetu
+
+SPUŠTĚNÍ
+Otevřete soubor anonyz.html (dvojklikem). Funguje ve Windows, macOS i Linuxu
+v prohlížečích Chrome, Edge, Firefox a Safari. Nic se neinstaluje a internet
+není potřeba. Start může trvat několik vteřin.
+
+Když se stránka z flashky neotevře, zkopírujte anonyz.html do složky
+Dokumenty a otevřete ho odtud. Některé prohlížeče na Linuxu na flashku nevidí.
+
+INSTALACE DO POČÍTAČE (nepovinná, bez práv správce)
+Windows:       spusťte instalovat-windows.cmd
+macOS, Linux:  v terminálu spusťte  sh instalovat-linux-macos.sh
+
+BEZPEČNOST
+- Aplikace nemá přístup k síti. Dokumenty zpracuje prohlížeč přímo v počítači.
+- Uložené dokumenty a převodní klíč najdete mezi staženými soubory počítače,
+  ne na flashce. Na cizím počítači je po práci smažte i z koše.
+- Převodní klíč obsahuje všechny skryté údaje. Nikomu ho neposílejte.
+- Program může něco přehlédnout. Každý dokument před uložením projděte.
+
+OVĚŘENÍ SOUBORŮ
+Otisky jsou v SHA256SUMS.txt.
+Windows:  certutil -hashfile anonyz.html SHA256
+macOS:    shasum -a 256 -c SHA256SUMS.txt
+Linux:    sha256sum -c SHA256SUMS.txt
+Tenhle otisk porovnejte i s otiskem zveřejněným u vydání.

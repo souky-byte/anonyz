@@ -1,0 +1,12 @@
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!build.mjs
+!LICENSE
+!NOTICE
+!THIRD_PARTY_LICENSES.txt
+!assets
+!scripts
+!server
+!src

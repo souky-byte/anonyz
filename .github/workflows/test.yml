@@ -1,0 +1,48 @@
+name: Testy
+on: { push: { branches: [main] }, pull_request: {} }
+permissions: { contents: read }
+jobs:
+  sestaveni:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --ignore-scripts
+      - run: npm run vendor
+      - run: npm run check
+      - run: npm run package
+      - run: npm test
+      - run: npx playwright install --with-deps chromium && npm run test:files
+      - run: npm run test:api
+      - uses: actions/upload-artifact@v7
+        with: { name: anonyz, path: "dist/anonyz*" }
+  prohlizece:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, prohlizec: firefox }
+          - { os: windows-latest, prohlizec: chromium }
+          - { os: windows-latest, prohlizec: firefox }
+          - { os: macos-latest, prohlizec: webkit }
+          - { os: macos-latest, prohlizec: chromium }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --ignore-scripts
+      - run: npm run vendor && npm run build
+      - run: npx playwright install --with-deps chromium ${{ matrix.prohlizec }} && npm run test:files
+      - run: node test/e2e.mjs ${{ matrix.prohlizec }}
+  docker:
+    runs-on: ubuntu-latest
+    env: { ANONYZ_API_KEY: jen-pro-test-v-ci-0123456789 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --ignore-scripts && npx playwright install --with-deps chromium && npm run test:files
+      - run: docker compose up -d --build --wait
+      - run: node test/api.mjs http://127.0.0.1:8080 "$ANONYZ_API_KEY"

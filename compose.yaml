@@ -1,0 +1,26 @@
+services:
+  anonyz:
+    image: anonyz:0.1.0
+    build: .
+    ports:
+      # Výchozí nastavení pustí jen tento počítač. Pro firemní síť viz README.
+      - "${ANONYZ_ADRESA:-127.0.0.1}:${ANONYZ_PORT:-8080}:8080"
+    environment:
+      # Bez klíče je API vypnuté a běží jen aplikace pro prohlížeč.
+      ANONYZ_API_KEY: ${ANONYZ_API_KEY:-}
+      ANONYZ_JOBS: ${ANONYZ_JOBS:-2}
+    networks: [bez-internetu]
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 4g
+    pids_limit: 200
+    restart: unless-stopped
+
+networks:
+  bez-internetu:
+    driver_opts:
+      # Kontejner přijímá spojení, ale sám se ven nedostane.
+      com.docker.network.bridge.enable_ip_masquerade: "false"
