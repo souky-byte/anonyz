@@ -45,12 +45,12 @@ const RULES: Rule[] = ([
     return BANKS.has(m[3]) && m[2].length >= 6 && mod11(m[2]) && (!m[1] || mod11(m[1]));
   } },
   { type: 'KARTA', re: /(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])/g, ok: (m, t, i) => luhn(m[0]) && /^[3-6]/.test(m[0]) && !/EAN|EIC|IMEI/i.test(before(t, i, 30)) },
-  { type: 'DIC', re: /\b(?:CZ|SK)\s?(\d{9,10})\b/g, ok: (m) => validBirthNumber(m[1]) },
+  { type: 'DIC', re: /\b(?:CZ|SK)\s?(\d{9,10})\b/g, ok: (m, t, i) => validBirthNumber(m[1]) || (/(?:DIČ|IČ DPH)\s*[:|;]?\s*$/i.test(before(t, i, 12)) && m[0].startsWith('CZ') && !m[1].startsWith('699')) }, // 699… je skupina firem
   { type: 'RC', re: /(?<![\d/-])\d{6}\s?\/\s?\d{3,4}(?![\d/])/g, ok: (m, t, i) => validBirthNumber(m[0]) || (/(?:r\.\s?č|rč|rodn)[^\d\n]{0,14}$/i.test(before(t, i, 24)) ? true : /^\d{2}(?:[0257][1-9]|[1368][0-2])/.test(m[0]) && !OFFICIAL.test(before(t, i, 24)) ? 'maybe' : false) },
   { type: 'RC', re: /(?:\br\.\s?č\.|\bRČ|\brodn\p{L}+ čísl\p{L}+|čísl\p{L}+ pojištěnce|\brodne cislo)\s*[:;|]?\s*(\d{6}\s?\/?\s?\d{3,4})(?!\d)/giu, group: 1 },
   { type: 'RC', re: /(?<![\d/.,-])\d{10}(?![\d/])/g, ok: (m, t, i) => validBirthNumber(m[0]) && !OFFICIAL.test(before(t, i, 24)) && !NOT_MONEY.test(t.slice(i + 10)) && 'maybe' },
   { type: 'TELEFON', re: /(?<![\d/.,-])(?:\(?(?:\+|00)\d{2,3}\)?[ -]?)(?:\d[ -]?){6,11}\d(?![\d/])/g },
-  { type: 'TELEFON', re: /(?<![\d/.,-])[2-9]\d{2}([ -/]?)\d{3}[ -]?\d{3}(?![\d/]|[ ]\d{3}(?!\d))/g, ok: (m, t, i) => {
+  { type: 'TELEFON', re: /(?<![\d/.,-]|CZ|SK)[2-9]\d{2}([ -/]?)\d{3}[ -]?\d{3}(?![\d/]|[ ]\d{3}(?!\d))/g, ok: (m, t, i) => {
     const b = before(t, i, 30);
     if (OFFICIAL.test(b) || NOT_MONEY.test(t.slice(i + m[0].length)) || /(?:\bOP|občansk\p{L}+ průkaz\p{L}*|\bpasu?|\bŘP)\s*(?:č\.?|čísl\p{L}*)?\s*[:|]?\s*$/iu.test(b)) return false;
     if (/(?:tel|mob|telef|volej|volat|gsm|kontakt|zavolej|phone|č\.)[^\d\n]{0,18}$/i.test(b)) return !/(?:OP|pas\p{L}*|průkaz\p{L}*|smlouv\p{L}*)[^\d]{0,6}$/iu.test(b);
@@ -64,7 +64,7 @@ const RULES: Rule[] = ([
   { type: 'SPZ', re: /\b\d[A-Z][A-Z0-9] ?\d{4}\b/g },
   { type: 'SPZ', re: /\b(?=[A-HJ-NPR-Z0-9]*\d)(?=[A-HJ-NPR-Z0-9]*[A-Z]{2})[A-HJ-NPR-Z0-9]{17}\b/g },
   { type: 'DS', re: /(?:datov\p{L}+ schránk\p{L}+|\bID ?DS|\bDS)[^\n:]{0,20}:?\s*(?:ID\s*)?\b((?=[a-z0-9]*[a-z])(?=[a-z0-9]*\d)[a-z0-9]{7})\b/giu, group: 1 },
-  { type: 'DOKLAD', re: /(?:\bOP\b|občansk\p{L}+ průkaz\p{L}*|\bpas(?:u|sport)?\b|passport|cestovní\p{L}* doklad\p{L}*|\bŘP\b|řidičsk\p{L}+ průkaz\p{L}*)(?:\s*(?:č(?:ísl\p{L}*)?|no|nr)?\.?)?\s*[:|]?\s*((?=[A-Z0-9 ]*\d{3})[A-Z]{0,3}[ ]?\d[\d ]{4,10}\d)/giu, group: 1 },
+  { type: 'DOKLAD', re: /(?:\bOP\b|občansk\p{L}+ průkaz\p{L}*|\bpas(?:u|sport)?\b|passport|cestovní\p{L}* doklad\p{L}*|\bŘP\b|řidičsk\p{L}+ průkaz\p{L}*|pasov\p{L}+(?= čísl))(?:\s*(?:č(?:ísl\p{L}*)?|no|nr)?\.?)?\s*[:|]?\s*((?=[A-Z0-9 ]*\d{3})[A-Z]{0,3}[ ]?\d[\d ]{4,10}\d)/giu, group: 1 },
   { type: 'ID', re: /(?:čísl\p{L}+ (?:zákazník\p{L}*|klient\p{L}*|pacient\p{L}*|člen\p{L}*|odběrn\p{L}+ míst\p{L}*)|(?:zákaznick|klientsk|člensk|osobní|služební)\p{L}* číslo|\bos\. ?č\.|\bsl\. ?č\.|(?:pojistn\p{L}+ smlouv\p{L}+)|\bEAN\b[^\n:]{0,25}|\bEIC\b)(?: je| č\.)?\s*[:|]?\s*((?=[\w-]*\d)[A-Z0-9][\w-]{3,20})/giu, group: 1 },
   { type: 'NAROZENI', re: /(?:\bnar(?:oz\p{L}*|od\p{L}*)?\b\.?|\bn\.|datum\s+naroz\p{L}+|datum\s+naroden\p{L}+|\bborn(?: on)?|geboren(?: am)?|date of birth|\*)\s*(?:dne|dňa|v roce|r\.)?\s*[:|]?\s*(\d{1,2}\s?[./]\s?\d{1,2}\s?[./]\s?\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}\.? \p{L}{3,9} \d{4}|(?:19|20)\d{2}(?!\d))/giu, group: 1 },
   { type: 'PROFIL', re: /(?<![\p{L}\p{N}.@])@[A-Za-z][\w.]{2,30}(?<!\.)/gu },

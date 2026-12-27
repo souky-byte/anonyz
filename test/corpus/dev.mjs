@@ -97,4 +97,8 @@ Penize vratte na ucet «UCET|${acct(43516078,'0100')}». Dekuji, «OSOBA|J. Vese
 9:00 ‹Zahájení›: přivítání hostů
 10:30 ‹Přestávka›: káva v přízemí
 12:00 ‹Oběd›: jídelna ve druhém patře`,
+'zivnostnik': `Dodavatel: «OSOBA|Tomáš Rybníček», «ADRESA|Lipová 23, 466 01 Jablonec nad Nisou», ‹IČO 73918264›, DIČ «DIC|CZ8204113321»
+Skupina DIČ ‹CZ699001234›, odběratel DIČ ‹CZ27654321›
+‹Montáž› kotle ‹12 500 Kč›, materiál ‹3 420 Kč›, VS ‹20250447›
+Pasové číslo: «DOKLAD|41298833»`,
 };
