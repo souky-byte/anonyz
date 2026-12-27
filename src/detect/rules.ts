@@ -52,7 +52,7 @@ const RULES: Rule[] = ([
   { type: 'TELEFON', re: /(?<![\d/.,-])(?:\(?(?:\+|00)\d{2,3}\)?[ -]?)(?:\d[ -]?){6,11}\d(?![\d/])/g },
   { type: 'TELEFON', re: /(?<![\d/.,-])[2-9]\d{2}([ -/]?)\d{3}[ -]?\d{3}(?![\d/]|[ ]\d{3}(?!\d))/g, ok: (m, t, i) => {
     const b = before(t, i, 30);
-    if (OFFICIAL.test(b) || NOT_MONEY.test(t.slice(i + m[0].length))) return false;
+    if (OFFICIAL.test(b) || NOT_MONEY.test(t.slice(i + m[0].length)) || /(?:\bOP|občansk\p{L}+ průkaz\p{L}*|\bpasu?|\bŘP)\s*(?:č\.?|čísl\p{L}*)?\s*[:|]?\s*$/iu.test(b)) return false;
     if (/(?:tel|mob|telef|volej|volat|gsm|kontakt|zavolej|phone|č\.)[^\d\n]{0,18}$/i.test(b)) return !/(?:OP|pas\p{L}*|průkaz\p{L}*|smlouv\p{L}*)[^\d]{0,6}$/iu.test(b);
     return /^[67]/.test(m[0]) || 'maybe';
   } },
@@ -81,6 +81,8 @@ const TITLE = `(?:Mgr|Ing|Bc|MUDr|MDDr|MVDr|JUDr|PhDr|RNDr|PaedDr|PharmDr|ThDr|d
 const PERSON_CTX: Rule[] = [
   { type: 'OSOBA', re: new RegExp(`(?<!\\p{L})(?:${TITLE}\\s+)+(${NAME}(?:[ \\t]${NAME}){0,2})`, 'gu'), group: 1 },
   { type: 'OSOBA', re: new RegExp(`(?<!\\p{L})(?:[Pp]ane?|[Pp]an[aeiíu]|[Pp]anem|[Ss]lečn\\p{L}+|[Hh]err[n]?|[Ff]rau|[Ss]věd(?:ek|kyně)|[Pp]ředsed\\p{L}+|[Mm]anžel\\p{L}*|[Ss]yn\\p{L}*|[Dd]cer\\p{L}*|[Vv]nu[kč]\\p{L}*|[Mm]atk\\p{L}+|[Oo]t(?:ec|c\\p{L}+)|[Jj]ednatel\\p{L}*|[Ss]taros\\p{L}+|[Mm]ístostaros\\p{L}+|[Zz]apsala?|[Vv]yřizuje|[Vv]ystavila?|[Rr]ozen\\p{L}+|[Vv]lastník\\p{L}*|[Jj]menuji se|[Zz]vonek je)[:,]?\\s+(?:${TITLE}\\s+)*(${NAME}(?:[ \\t]${NAME}){0,2})`, 'gu'), group: 1 },
+  // Kdo píše v chatu: „[9:15] Míša: …“. Neznámé slovo jen tehdy, když se opakuje, jinak by to mohl být program schůze.
+  { type: 'OSOBA', re: new RegExp(`(?<=^[^\\p{L}\\n]{0,24}\\d{1,2}[:.]\\d{2}(?::\\d{2})?[ \\t]*[\\])–-]?[ \\t]*)(${CAP}(?: ${CAP})?)(?=:[ \\t])`, 'gmu'), group: 1, ok: (m, t) => FIRST_NAMES.has(stem(m[1].split(' ')[0])) || (t.split(m[1] + ': ').length > 2 && 'maybe') },
   // „Josefu a Marii Vaňkovým“
   // „S Krupičkovou jednal“: příjmení s ženskou koncovkou uvnitř věty. Na začátku věty bývá i „Cenová nabídka“.
   { type: 'OSOBA', re: /(?<=\p{Ll},? |(?:^|[.!?\n] ?)(?:Se?|Ke?|Od?|U|Pro|Za|Po|Podle|Před|Proti) )\p{Lu}\p{Ll}{2,}ov(?:á|é|ou)(?!\p{L})/gu, ok: (m) => (/^(?:Králov|Ledov|Růžov|Hradcov)/.test(m[0]) ? false : 'maybe') },

@@ -89,4 +89,12 @@ Hlasování: «OSOBA|Svoboda» pro, «OSOBA|Horák» proti. Zapsala Bc. «OSOBA|
 'bez-diakritiky': `Dobry den, jmenuji se «OSOBA|Jaroslav Vesely», bydlim na adrese «ADRESA|Hlavni trida 45, 708 00 Ostrava» a chci reklamovat boty z objednavky ‹20250388›.
 Rodne cislo «RC|${rc(1972,4,9,0,222)}» uvadim kvuli smlouve. Volejte prosim na «TELEFON|731 222 333» nebo pani «OSOBA|Vesele» na «TELEFON|731222334».
 Penize vratte na ucet «UCET|${acct(43516078,'0100')}». Dekuji, «OSOBA|J. Vesely»`,
+'chat': `[9:14] «OSOBA|Terka»: ahoj, volal ti ten «OSOBA|Bořek» z ‹pojišťovny›?
+[9:15] «OSOBA|Míša»: jo, mám mu poslat smlouvu a číslo OP «DOKLAD|214587963»
+[9:16] «OSOBA|Terka»: pošli to na «EMAIL|borek.sykora@pojistovna-xy.cz» nebo whatsapp «TELEFON|777-222-333»
+[9:20] «OSOBA|Míša»: heslo k tomu zipu je «TAJNE|Slunce2024!»`,
+'program-dne': `Program školení
+9:00 ‹Zahájení›: přivítání hostů
+10:30 ‹Přestávka›: káva v přízemí
+12:00 ‹Oběd›: jídelna ve druhém patře`,
 };

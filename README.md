@@ -109,6 +109,7 @@ Ověříte to sami: odpojte internet, nebo sledujte záložku Síť v nástrojí
 - Obrázky v kancelářských souborech neprohledává, ve výchozím nastavení je proto odstraní.
 - V tabulkách neprohledává krátká čísla v buňkách. Skryjete je volbou, která odstraní všechna čísla.
 - Soubory .doc a .rtf uloží jako .docx bez obrázků a složitějšího formátování.
+- Čísla smluv a faktur a většinu spisových značek nechá čitelné. Když mají zmizet, přidejte pro ně v nastavení vlastní vzor.
 - Nečte .xls, .ppt ani .msg. Uložte je v novějším formátu.
 - Dlouhý dokument chvíli trvá: 100 tisíc znaků (asi 40 stran) zhruba půl minuty na 12 jádrech.
 

@@ -25,6 +25,7 @@
 - Číslo nalezené jednou se teď skryje i tam, kde u něj chybí popisek.
 - Sešity bez adres buněk (z některých exportů) mají správně poznané sloupce, takže jména v nich dostanou správný popisek.
 - Samotné ženské příjmení uvnitř věty („s Krupičkovou jednal“) se už najde.
+- Přezdívky v přepisu chatu („[9:15] Míša: …“) se najdou, číslo občanského průkazu se už neoznačí jako telefon.
 
 ## 0.1.0
 
