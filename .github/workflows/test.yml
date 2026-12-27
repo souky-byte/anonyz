@@ -36,6 +36,7 @@ jobs:
       - run: npm run vendor && npm run build
       - run: npx playwright install --with-deps chromium ${{ matrix.prohlizec }} && npm run test:files
       - run: node test/e2e.mjs ${{ matrix.prohlizec }}
+        env: { SOUBEZNE: 2 }
   docker:
     runs-on: ubuntu-latest
     env: { ANONYZ_API_KEY: jen-pro-test-v-ci-0123456789 }

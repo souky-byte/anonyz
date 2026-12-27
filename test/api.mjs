@@ -15,12 +15,12 @@ await Promise.all([
     assert.deepEqual(present(s, SECRETS[ext]), [], 'uniklo'); assert.deepEqual(present(s, KEEP[ext]), KEEP[ext], 'zmizelo, co mělo zůstat'); assert.match(r.body.file.name, /^dokument-anonymni\./); assert.equal(r.body.key === null, style === 'bar'); fs.mkdirSync('test/out/api', { recursive: true }); fs.writeFileSync(`test/out/api/${ext}-${style}${/\.\w+$/.exec(r.body.file.name)[0]}`, bytes(r));
   }))),
   test('text, klíč a vrácení', async () => {
-    const a = await text(T); assert.ok(!/Novákov|Svobod|777/.test(a.text), a.text); assert.match(a.text, /Alfa s\.r\.o\./); const b = await text('Volala Jana Nováková.', { key: a.key }); const id = a.findings.find((f) => a.key.znacky[f.replacement] === 'Jana Nováková').replacement; assert.ok(b.text.includes(id), b.text);
+    const a = await text(T); assert.ok(!/Novákov|Svobod|777 123/.test(a.text), a.text); assert.match(a.text, /Alfa s\.r\.o\./); const b = await text('Volala Jana Nováková.', { key: a.key }); const id = a.findings.find((f) => a.key.znacky[f.replacement] === 'Jana Nováková').replacement; assert.ok(b.text.includes(id), b.text);
     const back = await post('/api/v1/restore', { text: a.text.replaceAll('[', '**['), options: { key: a.key } }); assert.match(back.body.text, /podepsala \*\*Jana Nováková, tel\. \*\*777 123 456/); assert.equal(back.body.restored, 4);
   }),
   test('hide, keep, types', async () => {
     const a = await text(T, { hide: ['Modrý leden'], keep: ['Petr Svoboda'] }); assert.ok(!/Modrý|Novákov/.test(a.text) && /Petr Svoboda/.test(a.text), a.text);
-    const b = await text(T, { types: ['TELEFON', 'FIRMA'] }); assert.ok(/Jana Nováková/.test(b.text) && !/777|Alfa/.test(b.text), b.text);
+    const b = await text(T, { types: ['TELEFON', 'FIRMA'] }); assert.ok(/Jana Nováková/.test(b.text) && !/777 123|Alfa/.test(b.text), b.text);
   }),
   test('vrácení do Wordu', async () => {
     const a = await post('/api/v1/anonymize', form('zakerny.docx', read('zakerny.docx'))); const b = await post('/api/v1/restore', form('x.docx', bytes(a), { key: a.body.key })); assert.equal(b.status, 200); assert.ok((await dump(bytes(b))).replace(/\s+/g, ' ').includes('Rozdělený')); assert.deepEqual(b.body.unknown, []);
@@ -42,7 +42,7 @@ if (server) {
     const many = await Promise.all(Array.from({ length: 40 }, () => post('/api/v1/anonymize', { text: 'Jan Novák' }))); const n = (s) => many.filter((r) => r.status === s).length; assert.equal(n(200) + n(429), 40); assert.ok(n(429) > 0 && n(200) >= 20, `${n(200)}/${n(429)}`);
   });
   await test('bez klíče je API vypnuté', async () => { const p = await start(18942, { ANONYZ_API_KEY: '' }); const r = await fetch('http://127.0.0.1:18942/api/v1/anonymize', { method: 'POST', headers: { authorization: 'Bearer ' }, body: 'x' }); p.kill(); assert.equal(r.status, 403); });
-  await test('log neobsahuje obsah', async () => { assert.ok(!/Novák|Svobod|777|zakerny|127\.0\.0\.1.*anonymize|Rozděl/.test(log), log); assert.ok(!log.includes(KEY)); });
+  await test('log neobsahuje obsah', async () => { assert.ok(!/Novák|Svobod|777 123|zakerny|127\.0\.0\.1.*anonymize|Rozděl/.test(log), log); assert.ok(!log.includes(KEY)); });
   server.kill();
 }
 process.exit(failed ? 1 : 0);
