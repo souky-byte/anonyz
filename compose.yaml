@@ -1,15 +1,55 @@
+# Nastavení patří do souboru .env vedle tohoto souboru, vzor je v .env.vzor. Návod: docs/nasazeni.md
 services:
   anonyz:
-    image: anonyz:0.1.0
+    image: anonyz:0.2.0
     build: .
     ports:
-      # Výchozí nastavení pustí jen tento počítač. Pro firemní síť viz README.
+      # Výchozí nastavení pustí jen tento počítač.
       - "${ANONYZ_ADRESA:-127.0.0.1}:${ANONYZ_PORT:-8080}:8080"
     environment:
       # Bez klíče je API vypnuté a běží jen aplikace pro prohlížeč.
       ANONYZ_API_KEY: ${ANONYZ_API_KEY:-}
       ANONYZ_JOBS: ${ANONYZ_JOBS:-2}
+      ANONYZ_THREADS: ${ANONYZ_THREADS:-}
+      ANONYZ_TIMEOUT: ${ANONYZ_TIMEOUT:-300}
+      ANONYZ_QUEUE: ${ANONYZ_QUEUE:-20}
+      ANONYZ_LOG: ${ANONYZ_LOG:-}
+      ANONYZ_METRICS: ${ANONYZ_METRICS:-}
+      # Cesty uvnitř kontejneru, třeba /nastaveni/anonyz-nastaveni.json
+      ANONYZ_SETTINGS: ${ANONYZ_SETTINGS:-}
+      ANONYZ_API_KEY_FILE: ${ANONYZ_API_KEY_FILE:-}
+      ANONYZ_TLS_CERT: ${ANONYZ_TLS_CERT:-}
+      ANONYZ_TLS_KEY: ${ANONYZ_TLS_KEY:-}
+    volumes:
+      - ./nastaveni:/nastaveni:ro
     networks: [bez-internetu]
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 4g
+    pids_limit: 200
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+  # Hlídaná složka: docker compose --profile slozka up -d
+  slozka:
+    profiles: [slozka]
+    image: anonyz:0.2.0
+    build: .
+    command: ["anonyz", "/data/vstup", "--vystup", "/data/vystup", "--ke-kontrole", "/data/ke-kontrole", "--hotovo", "/data/hotovo", "--protokol", "/data/protokol.csv", "--sledovat"]
+    # Kontejner zapisuje do složky data jako tento uživatel. Zjistíte ho příkazem id.
+    # Když Docker běží v režimu rootless, patří sem 0:0.
+    user: "${ANONYZ_UZIVATEL:-1000:1000}"
+    environment:
+      ANONYZ_SETTINGS: ${ANONYZ_SETTINGS:-}
+      ANONYZ_THREADS: ${ANONYZ_THREADS:-}
+    volumes:
+      - ./nastaveni:/nastaveni:ro
+      - "${ANONYZ_SLOZKA:-./data}:/data"
+    healthcheck: { disable: true }
+    network_mode: none
     init: true
     read_only: true
     tmpfs: [/tmp]

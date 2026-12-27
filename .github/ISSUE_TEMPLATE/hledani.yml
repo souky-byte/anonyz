@@ -1,0 +1,16 @@
+name: Něco se nenašlo nebo skrylo zbytečně
+description: Program přehlédl údaj, nebo označil slovo, které údajem není
+body:
+  - type: markdown
+    attributes: { value: "**Nevkládejte skutečné údaje.** Hlášení je veřejné. Jméno, číslo i adresu nahraďte smyšlenými." }
+  - type: textarea
+    id: veta
+    attributes: { label: Smyšlená věta, description: "Ověřte, že se na ní chyba projeví.", placeholder: "Dohodu za obec podepsala Hedvika Brůnová." }
+    validations: { required: true }
+  - type: input
+    id: slovo
+    attributes: { label: Co je špatně, placeholder: "Nenašlo se „Brůnová“" }
+    validations: { required: true }
+  - type: input
+    id: verze
+    attributes: { label: Verze, description: "Najdete ji v aplikaci po kliknutí na „Bez přístupu k síti“." }

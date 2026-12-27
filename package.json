@@ -1,6 +1,6 @@
 {
   "name": "anonyz",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Offline anonymizace dokumentů: vše běží v jednom HTML souboru, data neopustí zařízení.",
   "license": "Apache-2.0",
@@ -18,6 +18,8 @@
     "test": "node test/bench.mjs",
     "test:e2e": "node test/e2e.mjs",
     "test:api": "node test/api.mjs",
+    "test:cli": "node test/cli.mjs",
+    "test:office": "node test/libreoffice.mjs",
     "serve": "node dist/server/index.js"
   },
   "dependencies": {

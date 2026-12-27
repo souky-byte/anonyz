@@ -1,0 +1,6 @@
+Tahle složka se v kontejneru objeví jako /nastaveni, jen pro čtení.
+
+Patří sem společné nastavení (anonyz-nastaveni.json), soubor s klíči k API
+a certifikát. Git je ignoruje. Co kam zapsat: docs/nasazeni.md
+
+Soubory musí umět přečíst uživatel 1000, pod kterým server běží.

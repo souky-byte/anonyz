@@ -1,0 +1,34 @@
+# Linux bez Dockeru. Postup je v docs/nasazeni.md.
+[Unit]
+Description=Anonyz, anonymizace dokumentů
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/node /opt/anonyz/dist/server/index.js
+WorkingDirectory=/opt/anonyz
+EnvironmentFile=-/etc/anonyz/anonyz.env
+Environment=NODE_ENV=production
+DynamicUser=yes
+# Soubory z /etc/anonyz jsou uvnitř služby v /run/credentials/anonyz.service
+LoadCredential=klice:/etc/anonyz/klice
+Environment=ANONYZ_API_KEY_FILE=%d/klice
+Restart=on-failure
+TimeoutStopSec=30
+
+# Ven se služba nedostane, přijímá jen spojení z vnitřní sítě
+IPAddressDeny=any
+IPAddressAllow=localhost 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+MemoryMax=4G
+
+[Install]
+WantedBy=multi-user.target

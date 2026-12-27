@@ -17,5 +17,5 @@ async function start(): Promise<Lane> {
 }
 export const warmUp = () => void lane(0).catch(() => {});
 
-export const find = async (text: string, onProgress: (part: number) => void): Promise<Finding[]> =>
-  detect(text, await detectInChunks(text, LANES, async (chunk, n) => (await lane(n))(chunk), onProgress));
+export const find = async (text: string, onProgress: (part: number) => void, hints?: Finding[]): Promise<Finding[]> =>
+  detect(text, await detectInChunks(text, LANES, async (chunk, n) => (await lane(n))(chunk), onProgress), hints);

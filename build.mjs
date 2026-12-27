@@ -27,18 +27,22 @@ const sha = (s) => `'sha256-${createHash('sha256').update(s).digest('base64')}'`
 // connect-src nepouští nic mimo paměť stránky. 'self' záměrně chybí, takže ani server aplikace nemůže nic přijmout.
 const csp = ["default-src 'none'", `script-src ${sha(script)} blob: 'wasm-unsafe-eval'`, 'worker-src blob:', 'connect-src blob: data:', 'img-src blob: data:', 'font-src data:', `style-src ${sha(css)}`, "style-src-attr 'unsafe-inline'", "base-uri 'none'", "form-action 'none'"].join('; ');
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); const icon = 'data:image/svg+xml;base64,' + read('assets/logo.svg').toString('base64');
+// Značka data-a: z těchto prvků aplikace umí složit svou kopii s nastavením uvnitř (src/own-copy.ts).
 const html = `<!doctype html>
-<html lang="cs" data-verze="${version}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Anonyz: anonymizace dokumentů bez internetu</title><link rel="icon" href="${icon}"><style>${css}</style></head>
+<html lang="cs" data-verze="${version}"><head><meta charset="utf-8" data-a><meta http-equiv="Content-Security-Policy" content="${csp}" data-a><meta name="referrer" content="no-referrer" data-a><meta name="viewport" content="width=device-width,initial-scale=1" data-a><title data-a>Anonyz: anonymizace dokumentů bez internetu</title><link data-a rel="icon" href="${icon}"><style data-a>${css}</style></head>
 <body><div id="app"></div><noscript>Zapněte v prohlížeči JavaScript.</noscript>
-<script type="text/plain" id="licence">${esc(read('THIRD_PARTY_LICENSES.txt').toString())}</script>
-${Object.entries(files).map(([n, b]) => `<script type="text/plain" id="soubor:${n}">${gzipSync(b, { level: 9 }).toString('base64')}</script>`).join('\n')}
-<script type="module">${script}</script></body></html>`;
+<script type="text/plain" id="nastaveni" data-a></script>
+<script type="text/plain" id="licence" data-a>${esc(read('THIRD_PARTY_LICENSES.txt').toString())}</script>
+${Object.entries(files).map(([n, b]) => `<script type="text/plain" id="soubor:${n}" data-a>${gzipSync(b, { level: 9 }).toString('base64')}</script>`).join('\n')}
+<script type="module" data-a>${script}</script></body></html>`;
 fs.mkdirSync('dist', { recursive: true }); fs.writeFileSync('dist/anonyz.html', html); console.log(`dist/anonyz.html ${(html.length / 1e6).toFixed(1)} MB, sha256 ${createHash('sha256').update(html).digest('hex')}`);
 
 // Server: stejný kód detekce a zápisu dokumentů, jen části závislé na prohlížeči mají náhradu ve složce server/.
-const onServer = { name: 'server', setup(b) { b.onResolve({ filter: /\/(?:assets|ocr-engine)\.ts$/ }, (a) => ({ path: path.resolve('server', path.basename(a.path)) })); } };
+const onServer = { name: 'server', setup(b) { b.onResolve({ filter: /\/(?:assets|ocr-engine)\.ts$/ }, (a) => ({ path: path.resolve('server', path.basename(a.path)) }));
+  // Hlavní soubor knihovny by na serveru zbytečně načítal ONNX Runtime pro prohlížeč, který v obrazu Dockeru není.
+  b.onResolve({ filter: /^@doccloak\/core$/ }, () => ({ path: '../../node_modules/@doccloak/core/dist/doc.js', external: true })); } };
 fs.rmSync('dist/server', { recursive: true, force: true });
-await build({ entryPoints: ['server/index.ts', 'server/job.ts', 'server/model.ts'], outdir: 'dist/server', bundle: true, platform: 'node', format: 'esm', target: 'node22', packages: 'external', plugins: [onServer], logLevel: 'warning' });
+await build({ entryPoints: ['server/index.ts', 'server/job.ts', 'server/model.ts', 'server/cli.ts'], outdir: 'dist/server', bundle: true, platform: 'node', format: 'esm', target: 'node22', packages: 'external', plugins: [onServer], logLevel: 'warning' });
 const data = (name, content) => { const to = 'dist/server/data/' + name; fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, content); };
 data('csp.txt', `${csp}; frame-ancestors 'none'`); data('anonyz.html.gz', gzipSync(html, { level: 9 })); data('openapi.json', JSON.stringify(openapi(version), null, 1));
 for (const n of ['model.onnx', 'tokenizer.json', 'ces.traineddata']) data(n, files[n]);

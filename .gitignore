@@ -3,3 +3,7 @@ vendor/
 dist/
 test/files/
 test/out/
+.env
+data/
+nastaveni/*
+!nastaveni/CTI-ME.txt

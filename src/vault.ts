@@ -1,7 +1,10 @@
 /** Značky: stejný údaj dostane stejnou značku ve všech dokumentech a převodní klíč ji umí vrátit. */
-import { Identity, type PiiType } from './detect/index.ts';
+import { decrypt, encrypt } from './crypt.ts';
+import { Identity, LABELS, TYPES, type PiiType } from './detect/index.ts';
+import type { Style } from './settings.ts';
 
 export const BAR = '█████';
+export const isToken = (s: string) => /^\[[A-Z]+_\d{4}\]$/.test(s);
 export interface KeyFile { format: 'anonyz-klic'; verze: 1; znacky: Record<string, string> }
 
 export class Vault {
@@ -17,7 +20,8 @@ export class Vault {
     else if (type === 'OSOBA' && value.split(/\s+/).length > this.originals.get(t)!.split(/\s+/).length) this.originals.set(t, value);
     return t;
   }
-  keyFile(used: Set<string>): KeyFile { return { format: 'anonyz-klic', verze: 1, znacky: Object.fromEntries([...this.originals].filter(([t]) => used.has(t))) }; }
+  replace(style: Style, type: PiiType, key: string, value: string) { return style === 'pruh' ? BAR : style === 'popisek' ? `[${LABELS[type][1]}]` : this.token(type, key, value); }
+  keyFile(used: Set<string> | null): KeyFile { return { format: 'anonyz-klic', verze: 1, znacky: Object.fromEntries([...this.originals].filter(([t]) => !used || used.has(t))) }; }
 }
 
 export function parseKey(json: string): KeyFile {
@@ -26,10 +30,19 @@ export function parseKey(json: string): KeyFile {
   return k;
 }
 
+/** Klíč uzamčený heslem je pořád soubor JSON, jen místo údajů nese šifru. */
+export async function lockKey(key: KeyFile, password: string): Promise<string> { const b = await encrypt(new TextEncoder().encode(JSON.stringify(key)), password); let s = ''; for (const c of b) s += String.fromCharCode(c); return JSON.stringify({ format: 'anonyz-klic', verze: 1, sifra: btoa(s) }, null, 1); }
+export const isLocked = (json: string) => { try { return typeof JSON.parse(json)?.sifra === 'string'; } catch { return false; } };
+export async function openKey(json: string, password?: string): Promise<KeyFile> {
+  if (!isLocked(json)) return parseKey(json); if (!password) throw new Error('Převodní klíč je chráněný heslem.');
+  let b; try { b = Uint8Array.from(atob(JSON.parse(json).sifra), (c) => c.charCodeAt(0)); } catch { throw new Error('Převodní klíč je poškozený.'); }
+  return parseKey(new TextDecoder().decode(await decrypt(b, password)));
+}
+
 /** Najde značky i lehce pozměněné umělou inteligencí: „OSOBA 4829“, „[osoba_4829]“, „**[OSOBA\_4829]**“. */
 export function restoreSpans(text: string, key: KeyFile) {
   const byId = new Map(Object.entries(key.znacky).map(([t, v]) => [t.replace(/[[\]]/g, ''), v]));
-  const types = 'OSOBA|ADRESA|NAROZENI|RC|TELEFON|EMAIL|UCET|KARTA|DIC|DOKLAD|ID|DS|SPZ|SIT|PROFIL|TAJNE|FIRMA|JINE';
+  const types = TYPES.join('|');
   const spans: { start: number; end: number; replacement: string }[] = []; const unknown = new Set<string>();
   for (const m of text.matchAll(new RegExp(`\\[(${types})\\\\?[ _-]?(\\d{4})\\]|(?<![\\p{L}\\d_])(${types})\\\\?[ _-](\\d{4})(?!\\d)`, 'giu'))) {
     const id = `${(m[1] ?? m[3]).toUpperCase()}_${m[2] ?? m[4]}`; const v = byId.get(id);

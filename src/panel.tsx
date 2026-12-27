@@ -1,10 +1,13 @@
 /** Pravý sloupec: přehled nálezů a uložení. */
 import { useEffect, useState } from 'preact/hooks';
 import JSZip from 'jszip';
-import { explain } from './docs.ts';
+import { canEncrypt } from './crypt.ts';
+import { explain, KIND_NAME } from './docs.ts';
+import { report, type ReportDoc } from './report.ts';
 import * as S from './state.ts';
 import { LABELS, TYPES, type Doc } from './state.ts';
-import { hue, Icon, Segments } from './ui.tsx';
+import { hue, Icon, Secret, Segments } from './ui.tsx';
+import { lockKey, type KeyFile } from './vault.ts';
 
 export function save(blob: Blob, name: string) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 
@@ -20,26 +23,45 @@ export function Panel({ d, groups, onFocus }: { d: Doc; groups: S.Group[]; onFoc
   </div><Export d={d} /></>;
 }
 
+/** Schránka: novější rozhraní funguje jen na zabezpečené stránce, jinak zbývá starší cesta. */
+async function copy(text: string) {
+  try { await navigator.clipboard.writeText(text); return; } catch { /* zkusí se starší způsob */ }
+  const t = document.createElement('textarea'); t.value = text; t.style.position = 'fixed'; document.body.append(t); t.select(); const ok = document.execCommand('copy'); t.remove(); if (!ok) throw new Error('Prohlížeč kopírování nepovolil. Uložte dokument do souboru.');
+}
+type Done = { notes: string[]; reports: ReportDoc[]; key: KeyFile | null; copied: boolean };
+
 function Export({ d }: { d: Doc }) {
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [done, setDone] = useState<string[] | null>(null); const [keyBlob, setKey] = useState<Blob | null>(null);
-  const ready = S.docs.value.filter((x) => x.state === 'hotovo'); const checked = ready.filter((x) => x.checked); const many = S.docs.value.length > 1; const images = d.opened!.images > 0 && !S.asText.value;
-  useEffect(() => { setErr(''); setDone(null); setKey(null); }, [d.id, d.findings, d.checked, S.decisions.value, S.style.value, S.asText.value, S.dropImages.value]);
-  const go = async (list: Doc[]) => {
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [done, setDone] = useState<Done | null>(null); const [locking, setLocking] = useState(false); const o = d.opened!;
+  const ready = S.docs.value.filter((x) => x.state === 'hotovo'); const checked = ready.filter((x) => x.checked); const many = S.docs.value.length > 1; const images = o.images > 0 && !S.asText.value; const cells = /^(?:xlsx|ods)$/.test(o.kind) && !S.asText.value; const keepName = S.settings.value.nazvySouboru === 'puvodni';
+  useEffect(() => { setErr(''); setDone(null); setLocking(false); }, [d.id, d.findings, d.checked, d.regions, d.removed, S.decisions.value, S.typeOn.value, S.style.value, S.asText.value, S.dropImages.value, S.dropNumbers.value]);
+  const go = async (list: Doc[], clip = false) => {
     setBusy(true); setErr(''); setDone(null); await new Promise((r) => setTimeout(r, 30));
     try {
-      const used = new Set<string>(); const notes: string[] = [];
-      if (list.length === 1 && !many) { const r = await S.exportDoc(list[0], used); notes.push(...r.notes); save(r.blob, 'dokument-anonymni' + r.ext); }
-      else { const zip = new JSZip(); for (const x of list) { let r; try { r = await S.exportDoc(x, used); } catch (e) { throw new Error(`${x.name}: ${explain(e)}`); } const i = String(S.docs.value.indexOf(x) + 1).padStart(2, '0'); zip.file(`dokument-${i}${r.ext}`, r.blob); notes.push(...r.notes.map((n) => `Dokument ${i}: ${n}`)); } save(await zip.generateAsync({ type: 'blob' }), 'dokumenty-anonymni.zip'); }
-      setKey(used.size ? new Blob([JSON.stringify(S.vault.keyFile(used), null, 1)], { type: 'application/json' }) : null); setDone(notes);
+      const used = new Set<string>(); const notes: string[] = []; const reports: ReportDoc[] = [];
+      if (clip) { const r = await S.exportDoc(list[0], used, true); await copy((await r.blob.text()).replace(/^\ufeff/, '')); }
+      else if (list.length === 1 && !many) { const r = await S.exportDoc(list[0], used); notes.push(...r.notes); const name = (keepName ? r.base + '-anonymni' : 'dokument-anonymni') + r.ext; reports.push({ ...r.report, output: name }); save(r.blob, name); }
+      else {
+        const zip = new JSZip(); const taken = new Set<string>();
+        for (const x of list) { let r; try { r = await S.exportDoc(x, used); } catch (e) { throw new Error(`${x.name}: ${explain(e)}`); } const i = String(S.docs.value.indexOf(x) + 1).padStart(2, '0'); let name = keepName ? r.base + '-anonymni' : `dokument-${i}`; if (taken.has(name + r.ext)) name += '-' + i; taken.add(name + r.ext); zip.file(name + r.ext, r.blob); reports.push({ ...r.report, output: name + r.ext }); notes.push(...r.notes.map((n) => `Dokument ${i}: ${n}`)); }
+        save(await zip.generateAsync({ type: 'blob' }), 'dokumenty-anonymni.zip');
+      }
+      setDone({ notes, reports, copied: clip, key: used.size ? S.vault.keyFile(used) : null });
     } catch (e) { setErr(explain(e)); } finally { setBusy(false); }
   };
+  const saveKey = async (password: string) => { try { save(new Blob([password ? await lockKey(done!.key!, password) : JSON.stringify(done!.key, null, 1)], { type: 'application/json' }), 'anonyz-klic.json'); setLocking(false); } catch (e) { setErr((e as Error).message); } };
+  const protocol = () => save(new Blob(['\ufeff', report(done!.reports, { version: document.documentElement.dataset.verze!, style: S.style.value, organizace: S.settings.value.organizace, checked: true })], { type: 'text/plain;charset=utf-8' }), 'protokol-o-anonymizaci.txt');
+  const HINT = { znacka: 'Jako [OSOBA_4829]. Hodí se pro ChatGPT nebo Claude, údaje půjde vrátit.', popisek: 'Jako [jméno]. Text zůstane čitelný, údaje už vrátit nepůjde.', pruh: 'Hodí se pro zveřejnění. Údaje už vrátit nepůjde.' };
   return <div class="export">
-    <div class="choice"><span>Údaje nahradit</span><Segments label="Údaje nahradit" value={S.style.value} onChange={(v) => (S.style.value = v)} options={[['značka', 'Značkou'], ['pruh', 'Černým pruhem']]} /><p class="soft">{S.style.value === 'značka' ? 'Jako [OSOBA_4829]. Hodí se pro ChatGPT nebo Claude, údaje půjde vrátit.' : 'Hodí se pro zveřejnění. Údaje už vrátit nepůjde.'}</p></div>
-    {d.opened!.kind !== 'text' && <div class="choice"><span>Uložit jako</span><Segments label="Uložit jako" value={S.asText.value ? 'text' : 'stejný'} onChange={(v) => (S.asText.value = v === 'text')} options={[['stejný', d.opened!.kind === 'pdf' ? 'PDF' : d.opened!.kind === 'docx' ? 'Word' : 'Excel'], ['text', 'Jen text']]} /></div>}
-    {images && <label class="opt"><input type="checkbox" checked={S.dropImages.value} onChange={(e) => (S.dropImages.value = e.currentTarget.checked)} /><span>Odstranit obrázky ({d.opened!.images})<small>Podpisy, razítka ani obličeje v nich nehledáme.</small></span></label>}
+    <div class="choice"><span>Údaje nahradit</span><Segments label="Údaje nahradit" value={S.style.value} onChange={(v) => (S.style.value = v)} options={[['znacka', 'Značkou'], ['popisek', 'Popiskem'], ['pruh', 'Pruhem']]} /><p class="soft">{HINT[S.style.value]}</p></div>
+    {(o.kind !== 'text' || o.rebuild) && <div class="choice"><span>Uložit jako</span><Segments label="Uložit jako" value={S.asText.value ? 'text' : 'stejný'} onChange={(v) => (S.asText.value = v === 'text')} options={[['stejný', o.rebuild ? 'Word' : KIND_NAME[o.kind]], ['text', 'Jen text']]} /></div>}
+    {images && <label class="opt"><input type="checkbox" checked={S.dropImages.value} onChange={(e) => (S.dropImages.value = e.currentTarget.checked)} /><span>Odstranit obrázky ({o.images})<small>Podpisy, razítka ani obličeje v nich nehledáme.</small></span></label>}
+    {cells && <label class="opt"><input type="checkbox" id="cisla" checked={S.dropNumbers.value} onChange={(e) => (S.dropNumbers.value = e.currentTarget.checked)} /><span>Odstranit všechna čísla z buněk<small>Třeba mzdy. Zmizí i data a vzorce.</small></span></label>}
     <label class="opt confirm"><input type="checkbox" id="kontrola" checked={d.checked} onChange={(e) => S.setChecked(d.id, e.currentTarget.checked)} /><span>Prošel(a) jsem celý dokument<small>Program může něco přehlédnout.</small></span></label>
-    <button type="button" id="ulozit" class="primary wide" disabled={busy || !checked.length} onClick={() => go(many ? checked : [d])}>{busy ? 'Ukládám a kontroluji…' : many ? `Uložit zkontrolované (${checked.length} z ${S.docs.value.length})` : 'Uložit anonymní dokument'}</button>
+    <div class="row join"><button type="button" id="ulozit" class="primary grow" disabled={busy || !checked.length} onClick={() => go(many ? checked : [d])}>{busy ? 'Ukládám a kontroluji…' : many ? `Uložit zkontrolované (${checked.length} z ${S.docs.value.length})` : 'Uložit anonymní dokument'}</button><button type="button" id="kopirovat" class="only" title="Zkopírovat anonymní text" aria-label="Zkopírovat anonymní text" disabled={busy || !d.checked} onClick={() => go([d], true)}><Icon n="copy" /></button></div>
     {err && <p class="error" role="alert">{err}</p>}
-    {done && <div class="ok" role="status"><p><Icon n="check" /><b>Uloženo mezi stažené soubory.</b> Závěrečná kontrola v souboru nenašla žádný ze skrytých údajů.</p>{done.map((n) => <p>{n}</p>)}{keyBlob && <><button type="button" id="klic" onClick={() => save(keyBlob, 'anonyz-klic.json')}><Icon n="key" />Uložit převodní klíč</button><p class="soft">Klíč vrátí skutečné údaje do odpovědi od AI. Obsahuje je všechny, proto ho nikam neposílejte.</p></>}</div>}
+    {done && <div class="ok" role="status"><p><Icon n="check" /><b>{done.copied ? 'Text je ve schránce.' : 'Uloženo mezi stažené soubory.'}</b> Závěrečná kontrola nenašla žádný ze skrytých údajů.</p>{done.notes.map((n) => <p>{n}</p>)}
+      <div class="row">{done.key && <button type="button" id="klic" onClick={() => void saveKey('')}><Icon n="key" />Uložit převodní klíč</button>}{!done.copied && <button type="button" id="protokol" onClick={protocol}><Icon n="file" />Uložit protokol</button>}</div>
+      {done.key && <p class="soft">Klíč vrátí skutečné údaje do odpovědi od AI. Obsahuje je všechny, proto ho nikam neposílejte.{canEncrypt() && !locking && <> <button type="button" class="link" id="klic-heslo" onClick={() => setLocking(true)}>Uložit ho s heslem</button></>}</p>}
+      {locking && <Secret label="Heslo ke klíči" action="Uložit" onSubmit={(p) => void saveKey(p)} hint="Zapomenuté heslo nejde obnovit." />}</div>}
   </div>;
 }

@@ -82,13 +82,15 @@ const PERSON_CTX: Rule[] = [
   { type: 'OSOBA', re: new RegExp(`(?<!\\p{L})(?:${TITLE}\\s+)+(${NAME}(?:[ \\t]${NAME}){0,2})`, 'gu'), group: 1 },
   { type: 'OSOBA', re: new RegExp(`(?<!\\p{L})(?:[Pp]ane?|[Pp]an[aeiíu]|[Pp]anem|[Ss]lečn\\p{L}+|[Hh]err[n]?|[Ff]rau|[Ss]věd(?:ek|kyně)|[Pp]ředsed\\p{L}+|[Mm]anžel\\p{L}*|[Ss]yn\\p{L}*|[Dd]cer\\p{L}*|[Vv]nu[kč]\\p{L}*|[Mm]atk\\p{L}+|[Oo]t(?:ec|c\\p{L}+)|[Jj]ednatel\\p{L}*|[Ss]taros\\p{L}+|[Mm]ístostaros\\p{L}+|[Zz]apsala?|[Vv]yřizuje|[Vv]ystavila?|[Rr]ozen\\p{L}+|[Vv]lastník\\p{L}*|[Jj]menuji se|[Zz]vonek je)[:,]?\\s+(?:${TITLE}\\s+)*(${NAME}(?:[ \\t]${NAME}){0,2})`, 'gu'), group: 1 },
   // „Josefu a Marii Vaňkovým“
+  // „S Krupičkovou jednal“: příjmení s ženskou koncovkou uvnitř věty. Na začátku věty bývá i „Cenová nabídka“.
+  { type: 'OSOBA', re: /(?<=\p{Ll},? |(?:^|[.!?\n] ?)(?:Se?|Ke?|Od?|U|Pro|Za|Po|Podle|Před|Proti) )\p{Lu}\p{Ll}{2,}ov(?:á|é|ou)(?!\p{L})/gu, ok: (m) => (/^(?:Králov|Ledov|Růžov|Hradcov)/.test(m[0]) ? false : 'maybe') },
   { type: 'OSOBA', re: new RegExp(`(?<!\\p{L})${CAP} a ${CAP} ${CAP}`, 'gu'), ok: (m) => { const w = m[0].split(/\s+/); return FIRST_NAMES.has(stem(w[0])) && FIRST_NAMES.has(stem(w[2])); } },
 ];
 
 const isNameWord = (w: string) => !NOT_NAME.has(deaccent(w.toLowerCase()).replace(/\.$/, ''));
 const LABEL_PERSON = /^(?:jméno(?: a příjmení|,? příjmení)?|příjmení(?: a jméno)?|titul,? jméno|zákazník|klient(?:ka)?|pacient(?:ka)?|zaměstnanec|žák(?:yně)?|student(?:ka)?|dítě|pojištěn\p{L}+|zástupce|kontaktní osoba|řidič(?:ka)?|vlastník|name)$/iu;
 const LABEL_ADDRESS = /^(?:ulice(?: a č\p{L}*\.?(?: ?p\.)?)?|č\. ?p\.|číslo popisné|obec|město|psč(?: a (?:obec|město))?|(?:trvalé |přechodné )?(?:bydliště|bytem)|(?:trvalá |doručovací |korespondenční |kontaktní )?adresa(?: \p{L}+)?|místo (?:trvalého )?pobytu|trvalý pobyt|address|street|city)$/iu;
-export const ANY_LABEL = (s: string) => LABEL_PERSON.test(s) || LABEL_ADDRESS.test(s) || /^(?:rodné číslo|datum narození|narození|telefon|mobil|e-?mail|mzda|poznámka|číslo [\p{L} ]+)$/iu.test(s);
+export const ANY_LABEL = (s: string) => LABEL_PERSON.test(s) || LABEL_ADDRESS.test(s) || /^(?:rodné číslo|datum narození|narození|telefon|mobil|e-?mail|(?:hrubá |čistá )?mzda|odměna|oslovení|vážen[áýí]|poznámka|číslo [\p{L} ]+)$/iu.test(s);
 const COMPANY = /(?:s\.\s?r\.\s?o\.|spol\. s|a\.\s?s\.|\bSE\b|z\.\s?[súp]\.|v\.\s?o\.\s?s\.|k\.\s?s\.|o\.\s?p\.\s?s\.|Ltd|GmbH|Inc\.|s\.\s?p\.|p\.\s?o\.|\p{L}*[Úú]řad\p{L}*|[Ss]oud(?:em|u)?(?!\p{L})|[Mm]inisterstv\p{L}+|se sídlem|sídlo)/gu;
 const PERSONAL_ADDR = /byt(?:em|om)|bydl|pobyt|hlášen|narozen|nar\./iu;
 
@@ -147,6 +149,22 @@ export function runRules(text: string): Finding[] {
   return out;
 }
 
+const MONTH = '(?:ledna|února|března|dubna|května|června|července|srpna|září|října|listopadu|prosince|januára|februára|marca|apríla|mája|júna|júla|augusta|septembra|októbra|novembra|decembra)';
+const EXTRAS: Rule[] = ([
+  { type: 'ICO', re: /\bIČ(?:O|\b)\s*:?\s*(\d{2,3} ?\d{3} ?\d{3})(?!\d)/gu, group: 1 },
+  { type: 'ICO', re: /\b(?:CZ|SK) ?\d{8,10}\b/g },
+  { type: 'CASTKA', re: /(?<![\d.,/])(?:\d{1,3}(?:[ .\u00a0\u202f]\d{3})+|\d+)(?:[,.]\d{1,2})?(?:,[-–]+)?(?:\s?(?:tis\.|mil\.|mld\.|tisíc|milion\p{L}*|miliard\p{L}*))?\s?(?:Kč|CZK|EUR|eur\p{L}*|€|USD|\$|korun\p{L}*)(?!\p{L})/gu },
+  { type: 'CASTKA', re: /(?<![\d.,/])\d{1,3}(?:[ .\u00a0\u202f]?\d{3})*,[-–]+/g },
+  { type: 'CASTKA', re: /(?:Kč|CZK|EUR|€|USD|\$)\s?\d{1,3}(?:[ .,\u00a0]?\d{3})*(?:[,.]\d{1,2})?(?!\d)/g },
+  { type: 'CASTKA', re: /\(\s*slovy:?\s+([^)\n]{3,120})\)/giu, group: 1 },
+  { type: 'DATUM', re: new RegExp(`(?<![\\d.])\\d{1,2}\\.\\s?(?:\\d{1,2}\\.\\s?(?:\\d{4}|\\d{2}(?!\\d))|${MONTH}(?:\\s\\d{4})?)(?!\\d)`, 'giu') },
+  { type: 'DATUM', re: /(?<!\d)(?:19|20)\d{2}-\d{2}-\d{2}(?!\d)/g },
+] as Rule[]).map((r) => ({ ...r, re: czechBoundaries(r.re) }));
+/** Částky, data a IČO: hledají se vždy, ale skrývají se jen na přání. */
+export function runExtras(text: string): Finding[] {
+  return EXTRAS.flatMap((r) => [...text.matchAll(r.re)].map((m): Finding => { const v = r.group ? m[r.group] : m[0]; const start = m.index! + (r.group ? m[0].lastIndexOf(v) : 0); return { type: r.type, start, end: start + v.trimEnd().length, sure: true, by: 'pravidlo' }; }));
+}
+
 /** Z úseku odřízne slova, která jménem nejsou („Paní“, „Smlouva“). */
 export function nameParts(text: string, start: number, end: number): [number, number][] {
   const parts: [number, number][] = []; let cur: [number, number] | null = null;
@@ -175,7 +193,7 @@ function labelled(text: string, add: Add) {
   tables(lines, add);
 }
 
-const COLUMN: [RegExp, PiiType][] = [[/^(?:jméno|příjmení|jméno a příjmení|příjmení a jméno|zaměstnanec|žák|student|klient|pacient|name|first name|last name)$/iu, 'OSOBA'], [/^(?:datum )?naroz\p{L}*$/iu, 'NAROZENI'], [/^(?:adresa|bydliště|ulice|obec|město|psč|address)$/iu, 'ADRESA'], [/^(?:tel\p{L}*\.?|mobil|phone)$/iu, 'TELEFON'], [/^(?:rč|r\. ?č\.|rodné číslo)$/iu, 'RC'], [/^(?:účet|číslo účtu|iban)$/iu, 'UCET'], [/^(?:osobní číslo|os\. ?č\.|číslo zákazníka|číslo klienta)$/iu, 'ID']];
+export const COLUMN: [RegExp, PiiType][] = [[/^(?:jméno|příjmení|jméno a příjmení|příjmení a jméno|zaměstnanec|žák|student|klient|pacient|name|first name|last name)$/iu, 'OSOBA'], [/^(?:datum )?naroz\p{L}*$/iu, 'NAROZENI'], [/^(?:adresa|bydliště|ulice|obec|město|psč|address)$/iu, 'ADRESA'], [/^(?:tel\p{L}*\.?|mobil|phone)$/iu, 'TELEFON'], [/^(?:rč|r\. ?č\.|rodné číslo)$/iu, 'RC'], [/^(?:účet|číslo účtu|iban)$/iu, 'UCET'], [/^(?:osobní číslo|os\. ?č\.|číslo zákazníka|číslo klienta)$/iu, 'ID']];
 /** Tabulky s hlavičkou (CSV, TSV, „|“): typ sloupce platí pro celý sloupec. */
 function tables(lines: { s: number; l: string }[], add: Add) {
   for (let i = 0; i < lines.length - 1; i++) for (const d of ['|', '\t', ';', ',']) {

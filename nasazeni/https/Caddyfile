@@ -1,0 +1,30 @@
+# HTTPS a přihlášení před Anonyzem. Hodnoty se berou ze souboru .env, vysvětlení je v docs/nasazeni.md.
+{
+	admin off
+	# Bez veřejné domény si Caddy vydá certifikát sám. Jeho kořen rozdejte do firemních počítačů.
+	skip_install_trust
+}
+
+{$ANONYZ_DOMENA} {
+	tls {$ANONYZ_CERTIFIKAT:internal}
+
+	# API má vlastní klíče. Přihlášení jménem by přepsalo hlavičku Authorization.
+	handle /api/* {
+		reverse_proxy anonyz:8080
+	}
+	# Metriky a stav jen pro vnitřní dohled
+	handle /metrics {
+		respond 404
+	}
+	handle {
+		basic_auth {
+			{$ANONYZ_JMENO} {$ANONYZ_HESLO_OTISK}
+		}
+		reverse_proxy anonyz:8080 {
+			header_up -Authorization
+		}
+	}
+	request_body {
+		max_size 60MB
+	}
+}

@@ -1,0 +1,83 @@
+# kubectl apply -f nasazeni/kubernetes.yaml
+# Předem nahrajte obraz do svého registru a doplňte jeho adresu, klíč k API a jméno serveru.
+apiVersion: v1
+kind: Namespace
+metadata: { name: anonyz, labels: { pod-security.kubernetes.io/enforce: restricted } }
+---
+apiVersion: v1
+kind: Secret
+metadata: { name: anonyz-klice, namespace: anonyz }
+stringData:
+  # Jeden klíč na řádek, jméno:klíč. Klíč vytvoří: openssl rand -hex 24
+  klice: |
+    spisovka:ZMENTE-TENTO-KLIC-aspon-24-znaku
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: anonyz-nastaveni, namespace: anonyz }
+data:
+  # Obsah souboru uloženého v aplikaci: Nastavení > Uložit do souboru
+  anonyz-nastaveni.json: |
+    { "format": "anonyz-nastaveni", "verze": 1, "nahrazeni": "pruh" }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: anonyz, namespace: anonyz }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: anonyz } }
+  template:
+    metadata: { labels: { app: anonyz } }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: anonyz
+          image: registry.firma.local/anonyz:0.2.0
+          ports: [{ name: http, containerPort: 8080 }]
+          env:
+            - { name: ANONYZ_API_KEY_FILE, value: /klice/klice }
+            - { name: ANONYZ_SETTINGS, value: /nastaveni/anonyz-nastaveni.json }
+            - { name: ANONYZ_LOG, value: json }
+            - { name: ANONYZ_METRICS, value: "1" }
+            # Kontejner vidí všechna jádra uzlu, proto počet vláken podle limitu níž
+            - { name: ANONYZ_THREADS, value: "3" }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          resources: { requests: { cpu: "1", memory: 1Gi }, limits: { cpu: "4", memory: 4Gi } }
+          readinessProbe: { httpGet: { path: /ready, port: http }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /health, port: http }, periodSeconds: 30, timeoutSeconds: 5 }
+          volumeMounts:
+            - { name: klice, mountPath: /klice, readOnly: true }
+            - { name: nastaveni, mountPath: /nastaveni, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: klice, secret: { secretName: anonyz-klice, defaultMode: 0440 } }
+        - { name: nastaveni, configMap: { name: anonyz-nastaveni } }
+        - { name: tmp, emptyDir: { medium: Memory, sizeLimit: 64Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: anonyz, namespace: anonyz }
+spec: { selector: { app: anonyz }, ports: [{ name: http, port: 80, targetPort: http }] }
+---
+# Anonyz se nikam sám nepřipojí. Platí jen se síťovým doplňkem, který NetworkPolicy umí (Calico, Cilium).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: bez-internetu, namespace: anonyz }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress: [{ ports: [{ port: http }] }]
+  egress: []
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: anonyz
+  namespace: anonyz
+  annotations: { nginx.ingress.kubernetes.io/proxy-body-size: 60m, nginx.ingress.kubernetes.io/proxy-read-timeout: "310" }
+spec:
+  tls: [{ hosts: [anonyz.firma.local], secretName: anonyz-tls }]
+  rules: [{ host: anonyz.firma.local, http: { paths: [{ path: /, pathType: Prefix, backend: { service: { name: anonyz, port: { name: http } } } }] } }]

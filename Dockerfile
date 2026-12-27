@@ -15,7 +15,9 @@ WORKDIR /app
 COPY package.json LICENSE NOTICE THIRD_PARTY_LICENSES.txt ./
 COPY --from=sestaveni /app/node_modules node_modules
 COPY --from=sestaveni /app/dist/server dist/server
+# Hromadné zpracování: docker run ... anonyz anonyz /vstup --vystup /vystup
+RUN printf '#!/bin/sh\nexec node /app/dist/server/cli.js "$@"\n' > /usr/local/bin/anonyz && chmod 755 /usr/local/bin/anonyz
 USER node
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=3s CMD wget -q -O /dev/null http://127.0.0.1:8080/health || exit 1
-CMD ["node", "dist/server/index.js"]
+HEALTHCHECK --interval=30s --timeout=4s --start-period=20s CMD ["node", "/app/dist/server/index.js", "--health"]
+CMD ["node", "/app/dist/server/index.js"]

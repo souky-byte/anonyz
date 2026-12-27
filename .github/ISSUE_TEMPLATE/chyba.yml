@@ -1,0 +1,16 @@
+name: Chyba nebo nápad
+description: Soubor nejde otevřít, něco nefunguje, něco chybí
+body:
+  - type: markdown
+    attributes: { value: "**Nepřikládejte skutečné dokumenty.** Hlášení je veřejné. Zkuste chybu vyvolat na smyšleném souboru." }
+  - type: textarea
+    id: popis
+    attributes: { label: Co se stalo a co jste čekali }
+    validations: { required: true }
+  - type: dropdown
+    id: kde
+    attributes: { label: Kde, options: [Aplikace v prohlížeči, Docker, API, Příkazová řádka nebo hlídaná složka] }
+    validations: { required: true }
+  - type: input
+    id: prostredi
+    attributes: { label: Verze Anonyzu, prohlížeč a systém }
