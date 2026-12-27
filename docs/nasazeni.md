@@ -16,7 +16,7 @@ V prvních třech případech dokument neopustí prohlížeč. Na váš server s
 
 ## Počítač a flashka
 
-Rozbalte `anonyz-0.2.0.zip` a otevřete `anonyz.html`. Skript `instalovat-windows.cmd` nebo `instalovat-linux-macos.sh` ho zkopíruje do počítače, práva správce nepotřebuje.
+Stáhněte `anonyz-0.2.0.zip` z [poslední verze](https://github.com/souky-byte/anonyz/releases/latest), rozbalte ho a otevřete `anonyz.html`. Skript `instalovat-windows.cmd` nebo `instalovat-linux-macos.sh` ho zkopíruje do počítače, práva správce nepotřebuje.
 
 Stačí Chrome, Edge, Firefox nebo Safari z posledních dvou let. Na dokumenty o stovkách stran počítejte s 8 GB paměti.
 
@@ -149,7 +149,7 @@ Další proměnné patří do `/etc/anonyz/anonyz.env`. Příkazová řádka je 
 
 ## Server bez internetu
 
-Na počítači s internetem:
+Stáhněte `anonyz-0.2.0-docker.tar.gz` z [poslední verze](https://github.com/souky-byte/anonyz/releases/latest), nebo ho sestavte na počítači s internetem:
 
 ```sh
 docker compose build && docker save anonyz:0.2.0 | gzip > anonyz-0.2.0-docker.tar.gz
