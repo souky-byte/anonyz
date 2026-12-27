@@ -59,7 +59,7 @@ if (server) {
     const c = new AbortController(); const long = 'Jan Novák volal. '.repeat(6000); const p = post('/api/v1/anonymize', { text: long }, { signal: c.signal }).catch(() => 'zrušeno'); setTimeout(() => c.abort(), 600); assert.equal(await p, 'zrušeno');
     const many = await Promise.all(Array.from({ length: 40 }, () => post('/api/v1/anonymize', { text: 'Jan Novák' }))); const n = (s) => many.filter((r) => r.status === s).length; assert.equal(n(200) + n(429), 40); assert.ok(n(429) > 0 && n(200) >= 20, `${n(200)}/${n(429)}`);
   });
-  const stop = (p, sig = 'SIGTERM') => new Promise((ok) => { p.on('exit', ok); p.kill(sig); });
+  const stop = (p, sig = 'SIGTERM') => new Promise((ok) => { p.on('close', ok); p.kill(sig); });
   await Promise.all([
     test('společné nastavení, jména klíčů, log a metriky', async () => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'anonyz-api-')); const set = path.join(dir, 'nastaveni.json'), keys = path.join(dir, 'klice'); fs.writeFileSync(set, JSON.stringify({ format: 'anonyz-nastaveni', verze: 1, skryt: ['Modrý leden'], nahrazeni: 'pruh', organizace: 'Obec </script> Lhotka', zamceno: true })); fs.writeFileSync(keys, `ucetni:${'u'.repeat(30)}\npersonalni:${'p'.repeat(30)}\n`); let l = ''; const p = await start(18943, { ANONYZ_API_KEY: '', ANONYZ_API_KEY_FILE: keys, ANONYZ_SETTINGS: set, ANONYZ_METRICS: 1, ANONYZ_LOG: 'json', ANONYZ_THREADS: 2 }); p.stdout.on('data', (d) => (l += d)); const base = 'http://127.0.0.1:18943';
