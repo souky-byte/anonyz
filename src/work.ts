@@ -32,7 +32,8 @@ export async function openWork(file: File, password?: string): Promise<boolean> 
   } catch {
     throw bad();
   }
-  if (work?.format !== 'anonyz-prace' || work.verze !== 1 || !Array.isArray(work.docs)) throw bad();
+  if (work?.format !== 'anonyz-prace' || !Array.isArray(work.docs)) throw bad();
+  if (![1, 2].includes(work.verze)) throw new Error('Tuhle práci uložila novější verze Anonyzu. Otevřete ji v ní.');
   const files: File[] = [];
   for (let i = 0; i < work.docs.length; i++) {
     const f = Object.values(zip.files).find((x) => !x.dir && x.name.startsWith(`soubory/${i}/`));

@@ -76,18 +76,41 @@ export function createEngine({
   };
   for (let i = 0; i < threads; i++) startModel();
 
+  let inside = 0;
+  /** Místo pro požadavek se zabere, ještě než se přečte jeho obsah. Vrací uvolnění místa. */
+  function enter(): () => void {
+    if (inside >= jobs + queue) throw new Failure(429, 'busy', 'Server je vytížený. Zkuste to za chvíli.');
+    inside++;
+    return () => void inside--;
+  }
+
+  const left = () => new Failure(499, 'closed', 'Klient spojení ukončil.');
   let running = 0;
   const line: (() => void)[] = [];
+  /** Počká, až na dokument přijde řada. Kdo mezitím odejde, frontu hned uvolní. */
+  const turn = (gone: AbortSignal) =>
+    new Promise<void>((ok, no) => {
+      const go = () => {
+        gone.removeEventListener('abort', leave);
+        ok();
+      };
+      const leave = () => {
+        line.splice(line.indexOf(go), 1);
+        no(left());
+      };
+      line.push(go);
+      gone.addEventListener('abort', leave, { once: true });
+    });
   async function run(job: Omit<Job, 'lanes'>, gone: AbortSignal): Promise<Result> {
-    if (running >= jobs) {
-      if (line.length >= queue) throw new Failure(429, 'busy', 'Server je vytížený. Zkuste to za chvíli.');
-      await new Promise<void>((ok) => line.push(ok));
-    } else running++;
+    if (gone.aborted) throw left();
+    if (running >= jobs) await turn(gone);
+    else running++;
     try {
-      if (gone.aborted) throw new Failure(499, 'closed', 'Klient spojení ukončil.');
       return await new Promise<Result>((ok, no) => {
         const w = new Worker(here('./job.js'), {
           workerData: { ...job, lanes: threads } satisfies Job,
+          // Soubor se předá, nekopíruje.
+          transferList: job.file ? [job.file.bytes.buffer] : [],
           resourceLimits: { maxOldGenerationSizeMb: 1536 },
         });
         const end = (fn: () => void) => {
@@ -97,7 +120,7 @@ export function createEngine({
           void w.terminate();
           fn();
         };
-        const leave = () => end(() => no(new Failure(499, 'closed', 'Klient spojení ukončil.')));
+        const leave = () => end(() => no(left()));
         const timer = setTimeout(
           () => end(() => no(new Failure(504, 'timeout', 'Dokument se nestihl zpracovat v časovém limitu.'))),
           timeout,
@@ -122,6 +145,7 @@ export function createEngine({
     }
   }
   return {
+    enter,
     run,
     get running() {
       return running;

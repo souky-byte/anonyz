@@ -237,15 +237,53 @@ function repeat(text: string, list: Finding[]): Finding[] {
   }
   const taken = new Uint8Array(text.length);
   for (const f of list) taken.fill(1, f.start, f.end);
+  // Textem se projde jednou a hodnoty se poznají podle prvních šesti znaků. Hledat každou zvlášť by u velké tabulky trvalo vteřiny.
+  const byHead = new Map<string, string[]>(),
+    first = new Uint8Array(65536);
+  for (const v of known.keys()) {
+    first[v.charCodeAt(0)] = 1;
+    const l = byHead.get(v.slice(0, 6));
+    if (l) l.push(v);
+    else byHead.set(v.slice(0, 6), [v]);
+  }
+  const places = new Map<string, number[]>();
+  for (let i = 0; i < text.length; i++) {
+    if (!first[text.charCodeAt(i)] || taken[i]) continue;
+    for (const v of byHead.get(text.slice(i, i + 6)) ?? []) {
+      if (!text.startsWith(v, i) || /[\p{L}\p{N}]/u.test((text[i - 1] ?? '') + (text[i + v.length] ?? ''))) continue;
+      const l = places.get(v);
+      if (l) l.push(i);
+      else places.set(v, [i]);
+    }
+  }
   const out = [...list];
   for (const [v, type] of known)
-    for (let i = text.indexOf(v); i >= 0; i = text.indexOf(v, i + v.length)) {
+    for (const i of places.get(v) ?? []) {
       const e = i + v.length;
-      if (taken.subarray(i, e).includes(1) || /[\p{L}\p{N}]/u.test((text[i - 1] ?? '') + (text[e] ?? ''))) continue;
+      if (taken.subarray(i, e).includes(1)) continue;
       taken.fill(1, i, e);
       out.push({ type, start: i, end: e, sure: true, by: 'výskyt' });
     }
   return out;
+}
+
+/** Nálezy podle místa v textu, aby se u každé adresy neprocházeli všichni lidé z dokumentu. */
+class Nearby {
+  private blocks = new Map<number, Finding[]>();
+  constructor(list: Finding[]) {
+    for (const f of list)
+      for (let b = f.start >> 8; b <= f.end >> 8; b++) {
+        const l = this.blocks.get(b);
+        if (l) l.push(f);
+        else this.blocks.set(b, [f]);
+      }
+  }
+  /** Všechny, které do úseku zasahují, a pár okolních. */
+  at(from: number, to = from): Finding[] {
+    const out: Finding[] = [];
+    for (let b = from >> 8; b <= to >> 8; b++) out.push(...(this.blocks.get(b) ?? []));
+    return out;
+  }
 }
 
 /** „Hrubá mzda“ a „Čistý příjem“ nejsou příjmení. */
@@ -262,15 +300,20 @@ export function detect(text: string, model: ModelSpan[], hints: Finding[] = []):
       !(f.type === 'OSOBA' && GROSS.test(text.slice(f.start, f.end + 20))) &&
       !fonts.some((x) => x.index! < f.end && x.index! + x[0].length > f.start),
   );
-  const people = raw.filter((f) => f.type === 'OSOBA');
-  const kept = raw.filter((f) => f.type !== 'ADRESA' || !isCompanySeat(text, f.start, people));
+  const people = new Nearby(raw.filter((f) => f.type === 'OSOBA'));
+  const kept = raw.filter(
+    (f) => f.type !== 'ADRESA' || !isCompanySeat(text, f.start, (from) => people.at(from, f.start)),
+  );
   // Osoba uvnitř adresy („Masarykova 5“) je název ulice, ne člověk; „Jan Novák, Horní 7“ se naopak rozdělí.
-  const persons = kept.filter(
-    (f) => f.type === 'OSOBA' && f.sure && nameWords(text.slice(f.start, f.end)).some((w) => FIRST_NAMES.has(stem(w))),
+  const persons = new Nearby(
+    kept.filter(
+      (f) =>
+        f.type === 'OSOBA' && f.sure && nameWords(text.slice(f.start, f.end)).some((w) => FIRST_NAMES.has(stem(w))),
+    ),
   );
   const split = kept.flatMap((f) => {
     if (f.type !== 'ADRESA') return [f];
-    const p = persons.find((x) => x.start <= f.start && x.end > f.start && x.end < f.end);
+    const p = persons.at(f.start).find((x) => x.start <= f.start && x.end > f.start && x.end < f.end);
     return p ? [{ ...f, start: p.end + /^[ ,]*/.exec(text.slice(p.end))![0].length }] : [f];
   });
   const main = repeat(text, propagate(text, merge(wholeWords(text, split), text)));
@@ -298,8 +341,36 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/
 export const termRegex = (term: string) =>
   new RegExp(`(?<![\\p{L}\\p{N}])${escape(term).replaceAll('\\*', '[\\p{L}\\p{N}]*')}(?![\\p{L}\\p{N}])`, 'giu');
 
+type Span = { start: number; end: number; type: PiiType };
 /** Úseky určené člověkem nebo slovníkem. Se staršími nálezy se sloučí a skryjí se vždy. */
-function force(text: string, list: Finding[], spans: { start: number; end: number; type: PiiType }[]): Finding[] {
+export function force(list: Finding[], spans: Span[]): Finding[] {
+  if (!spans.length) return list;
+  // Vzájemně se ovlivní jen úseky, které se překrývají. Každý takový shluk se proto vyřeší zvlášť.
+  const all = [...list.map((f) => ({ f, s: undefined })), ...spans.map((s) => ({ f: undefined, s }))].sort(
+    (a, b) => (a.f ?? a.s!).start - (b.f ?? b.s!).start,
+  );
+  const out: Finding[] = [];
+  let found: Finding[] = [],
+    wanted: Span[] = [],
+    end = -1;
+  const order = new Map(spans.map((s, i) => [s, i]));
+  const flush = () => {
+    wanted.sort((a, b) => order.get(a)! - order.get(b)!);
+    for (const f of wanted.length ? forceIn(found, wanted) : found) out.push(f);
+    found = [];
+    wanted = [];
+  };
+  for (const { f, s } of all) {
+    const x = f ?? s!;
+    if (x.start >= end) flush();
+    end = Math.max(end, x.end);
+    if (f) found.push(f);
+    else wanted.push(s!);
+  }
+  flush();
+  return out;
+}
+function forceIn(list: Finding[], spans: Span[]): Finding[] {
   for (const { start: s, end: e, type } of spans) {
     const same = list.findIndex((f) => f.start === s && f.end === e);
     if (same >= 0) {
@@ -324,7 +395,7 @@ function force(text: string, list: Finding[], spans: { start: number; end: numbe
   }
   return list;
 }
-const spansOf = (text: string, re: RegExp, type: PiiType) =>
+const spansOf = (text: string, re: RegExp, type: PiiType): Span[] =>
   [...text.matchAll(re)].filter((m) => m[0]).map((m) => ({ start: m.index!, end: m.index! + m[0].length, type }));
 /** Jména skryje i v jiných pádech. */
 function forceNames(text: string, list: Finding[], names: string[]): Finding[] {
@@ -347,7 +418,7 @@ function forceNames(text: string, list: Finding[], names: string[]): Finding[] {
 export function hideTerm(text: string, findings: Finding[], value: string): { findings: Finding[]; count: number } {
   const type: PiiType = looksLikeName(value) ? 'OSOBA' : 'JINE';
   const spans = spansOf(text, new RegExp(escape(value), 'giu'), type);
-  const list = force(text, findings, spans);
+  const list = force(findings, spans);
   if (type !== 'OSOBA') return { findings: list, count: spans.length };
   const all = forceNames(text, list, [value]);
   return { findings: all, count: spans.length + Math.max(0, all.length - list.length) };
@@ -357,7 +428,7 @@ export function hideTerm(text: string, findings: Finding[], value: string): { fi
 export function applyDictionary(text: string, findings: Finding[], terms: string[], patterns: RegExp[]): Finding[] {
   const low = text.toLowerCase();
   const names: string[] = [];
-  const spans: ReturnType<typeof spansOf> = [];
+  const spans: Span[][] = [];
   for (const raw of terms) {
     const term = cleanTerm(raw);
     if (!term) continue;
@@ -371,10 +442,10 @@ export function applyDictionary(text: string, findings: Finding[], terms: string
           .find(Boolean)!,
       )
     )
-      spans.push(...spansOf(text, termRegex(term), name ? 'OSOBA' : 'JINE'));
+      spans.push(spansOf(text, termRegex(term), name ? 'OSOBA' : 'JINE'));
   }
-  for (const re of patterns) spans.push(...spansOf(text, re, 'JINE'));
-  return forceNames(text, force(text, findings, spans), names);
+  for (const re of patterns) spans.push(spansOf(text, re, 'JINE'));
+  return forceNames(text, force(findings, spans.flat()), names);
 }
 
 /** Rozhodnutí před zásahem člověka: skrýt údaj s tímto klíčem? Slovník „skrýt“ má přednost před „nechat“ a ten před druhem údaje. */
@@ -399,50 +470,84 @@ export function policy(
             .find(Boolean)!,
         ),
       )
-      .flatMap((t) => spansOf(text, termRegex(t), 'JINE'));
+      .flatMap((t) => spansOf(text, termRegex(t), 'JINE'))
+      .sort((a, b) => a.start - b.start);
+    // Nejvzdálenější konec ze všech výrazů, které začínají nejpozději tady
+    let reach = 0;
+    const reaches = zones.map((z) => (reach = Math.max(reach, z.end)));
+    const covered = (f: Finding) => {
+      let lo = 0,
+        hi = zones.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (zones[mid].start <= f.start) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo > 0 && reaches[lo - 1] >= f.end;
+    };
     for (const f of findings) {
       const key = keyOf(f.type, text.slice(f.start, f.end));
       if (f.forced) forced.add(key);
-      if (terms.length)
-        kept.set(
-          key,
-          (kept.get(key) ?? true) && (same.has(key) || zones.some((z) => z.start <= f.start && z.end >= f.end)),
-        );
+      if (terms.length) kept.set(key, (kept.get(key) ?? true) && (same.has(key) || covered(f)));
     }
   }
   return (key, type) => forced.has(key) || (!kept.get(key) && on(type));
 }
 
+/** Čísla, která se píší různě („777-123-456“, „777 123 456“). U ostatních údajů tečka nebo čárka mění význam: 1.11. není 11.1. */
+const LOOSE: readonly PiiType[] = ['TELEFON', 'RC', 'KARTA', 'DIC', 'ICO', 'SPZ', 'DOKLAD'];
+const spelled = (type: PiiType, value: string): string => {
+  const v = deaccent(value).toLowerCase();
+  if (type === 'EMAIL')
+    return v
+      .replace(/\s+/g, '')
+      .replace(/\(at\)|\[at\]|\(zavinac\)|\[zavinac\]/g, '@')
+      .replace(/\(dot\)|\(tecka\)/g, '.');
+  if (!/\d/.test(v) || type === 'ADRESA') return v.replace(/[\s,.]+/g, ' ').trim();
+  return LOOSE.includes(type) ? v.replace(/[^\p{L}\p{N}]/gu, '') : v.replace(/\s+/g, '');
+};
+/** Klíče ve verzi 0.2.0. Podle nich se v dřív uložené práci najdou rozhodnutí člověka. */
+export const oldKey = (type: PiiType, value: string) =>
+  type +
+  ':' +
+  (/\d/.test(value) && type !== 'ADRESA'
+    ? deaccent(value).replace(/[^\p{L}\p{N}@]/gu, '')
+    : deaccent(value)
+        .replace(/[\s,.]+/g, ' ')
+        .trim()
+  ).toLowerCase();
+
+interface Person {
+  key: string;
+  words: { s: string; fem: boolean }[];
+}
 /** Klíč údaje: stejný člověk (i skloňovaný) a stejné číslo mají stejný klíč, tedy i stejnou značku. */
 export class Identity {
-  private people: { key: string; words: { s: string; fem: boolean }[] }[] = [];
+  /** Lidé podle základu každého ze svých jmen, v pořadí, v jakém přibyli. */
+  private people = new Map<string, Person[]>();
+  private parsed = new Map<string, Person['words']>();
   keyOf(type: PiiType, value: string): string {
-    if (type !== 'OSOBA')
-      return (
-        type +
-        ':' +
-        (/\d/.test(value) && type !== 'ADRESA'
-          ? deaccent(value).replace(/[^\p{L}\p{N}@]/gu, '')
-          : deaccent(value)
-              .replace(/[\s,.]+/g, ' ')
-              .trim()
-        ).toLowerCase()
-      );
-    const words = nameWords(value).map((w) => ({ s: stem(w), fem: isFeminine(w) }));
+    if (type !== 'OSOBA') return type + ':' + spelled(type, value);
+    let words = this.parsed.get(value);
+    if (!words) this.parsed.set(value, (words = nameWords(value).map((w) => ({ s: stem(w), fem: isFeminine(w) }))));
     if (!words.length) return 'OSOBA:' + value.toLowerCase();
-    const has = (p: (typeof this.people)[0], w: (typeof words)[0]) =>
-      p.words.some((x) => x.s === w.s && (words.length > 1 || x.fem === w.fem));
-    const full = words.length > 1;
-    const hit = this.people.filter((p) =>
-      full && p.words.length > 1
+    const full = words.length > 1,
+      last = words[words.length - 1];
+    const has = (p: Person, w: Person['words'][0]) => p.words.some((x) => x.s === w.s && (full || x.fem === w.fem));
+    const hit = (this.people.get(words[0].s) ?? []).filter((p) =>
+      full
         ? words.length === p.words.length &&
           words.every((w) => has(p, w)) &&
-          words[words.length - 1].fem === p.words[p.words.length - 1].fem
-        : !full && words.every((w) => has(p, w)),
+          last.fem === p.words[p.words.length - 1].fem
+        : has(p, last),
     );
-    if (hit.length >= 1 && (full || hit.length === 1 || hit[0].words.length === 1)) return hit[0].key;
-    const key = 'OSOBA:' + words.map((w) => w.s + (w.fem ? '♀' : '')).join(' ');
-    this.people.push({ key, words });
-    return key;
+    if (hit.length && (full || hit.length === 1 || hit[0].words.length === 1)) return hit[0].key;
+    const person = { key: 'OSOBA:' + words.map((w) => w.s + (w.fem ? '♀' : '')).join(' '), words };
+    for (const s of new Set(words.map((w) => w.s))) {
+      const l = this.people.get(s);
+      if (l) l.push(person);
+      else this.people.set(s, [person]);
+    }
+    return person.key;
   }
 }

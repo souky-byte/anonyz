@@ -1,6 +1,5 @@
 /** Otevření dokumentu a zápis anonymizované kopie. Původní soubor se nikdy nemění. */
 import JSZip from 'jszip';
-import { PDFDocument } from '@cantoo/pdf-lib';
 import {
   readDocx,
   readXlsx,
@@ -8,34 +7,18 @@ import {
   writeAnonymizedXlsxWithReport,
   isUnsupportedDocumentError,
 } from '@doccloak/core/dom';
-import {
-  applyPdfEdits,
-  isPdfFile,
-  PdfVerifyError,
-  readPdf,
-  writeAnonymizedPdfWithReport,
-  type PdfExtraction,
-  type PdfRegion,
-} from '@doccloak/core/pdf';
+import type { PdfExtraction, PdfRegion } from '@doccloak/core/pdf';
 import { readDocText } from '@doccloak/core';
 import { loadPdfWorker, BASE } from './assets.ts';
 import { COLUMN } from './detect/rules.ts';
 import type { Finding } from './detect/types.ts';
-import {
-  attributes,
-  emlToText,
-  hider,
-  htmlToText,
-  makeDocx,
-  readPackage,
-  renameWorkbook,
-  rtfToText,
-  scrubber,
-  workbookNames,
-  writePackage,
-} from './formats.ts';
+import { readPackage, writePackage } from './formats/package.ts';
+import { attributes, hider, scrubber } from './formats/scrub.ts';
+import { emlToText, htmlToText, makeDocx, rtfToText } from './formats/text.ts';
+import { renameWorkbook, workbookNames } from './formats/workbook.ts';
 import { OCR_WORKERS, recognize, releaseOcr } from './ocr.ts';
-import { applySpans } from './vault.ts';
+import { readJson, writeJson, type JsonSource } from './json.ts';
+import { cleanCheck, writeText, type Replacement } from './text.ts';
 
 export type Kind = 'pdf' | 'docx' | 'xlsx' | 'odt' | 'ods' | 'pptx' | 'text';
 export const KIND_NAME: Record<Kind, string> = {
@@ -60,8 +43,9 @@ export interface Opened {
   /** názvy listů a oblastí připojené na konec textu, `at` je jejich začátek */ names?: { at: number; list: string[] };
   /** z textu se vyrobí nový Word */ rebuild?: boolean;
   bom?: boolean;
+  /** původní JSON a místa v něm */ json?: JsonSource;
 }
-export type Edit = { start: number; end: number; replacement: string };
+export type Edit = Replacement;
 export interface Written {
   blob: Blob;
   ext: string;
@@ -72,6 +56,8 @@ const TEXT = /\.(?:txt|md|csv|tsv|json|log|xml|srt|vtt|ya?ml|ini)$/i;
 const IMAGE = /\.(?:png|jpe?g|webp|bmp|gif)$/i;
 const MB = 1024 * 1024;
 
+/** Knihovny pro PDF se načtou, až když přijde PDF nebo obrázek. Server tak Word a Excel nezdržuje. */
+const pdfLibrary = () => import('@doccloak/core/pdf');
 const pdfAssets = async () => ({
   pdfjsWorkerUrl: await loadPdfWorker(),
   cMapUrl: BASE + 'cmaps/',
@@ -86,7 +72,7 @@ export async function openFile(
   password?: string,
 ): Promise<Opened> {
   const name = file.name,
-    ext = /\.[^.]+$/.exec(name)?.[0].toLowerCase() ?? '';
+    ext = /\.[^.]+$/.exec(name.trim())?.[0].toLowerCase() ?? '';
   if (file.size > 50 * MB) throw new Error('Soubor je větší než 50 MB. Rozdělte ho na menší části.');
   step('Čtu dokument');
   // Zaheslovaný Office soubor není zip, ale starý kontejner OLE.
@@ -181,8 +167,9 @@ export async function openFile(
       ],
     };
   }
-  if (isPdfFile(name) || IMAGE.test(name)) {
+  if (ext === '.pdf' || IMAGE.test(name)) {
     const input = IMAGE.test(name) ? await imageToPdf(file) : file;
+    const { readPdf } = await pdfLibrary();
     const pdf = await readPdf(input, {
       assets: await pdfAssets(),
       password,
@@ -217,6 +204,10 @@ export async function openFile(
     const raw = new Uint8Array(await file.arrayBuffer());
     let text = decodeText(raw).replace(/\r\n?/g, '\n');
     if (!text.trim()) throw new Error('Soubor je prázdný.');
+    if (ext === '.json') {
+      const { text: readable, ...json } = readJson(text) ?? { text: '' };
+      if (readable) return { ...base, kind: 'text', text: readable, json: json as JsonSource };
+    }
     // „Nov\\u00e1k“ a „Nov&#225;k“ by se jménem nestaly nikdy, výstup je vždy v UTF-8.
     if (ext === '.json')
       text = text.replace(/\\u([0-9a-f]{4})/gi, (m, h) =>
@@ -250,6 +241,7 @@ export async function openFile(
 }
 
 const BROKEN = 'Soubor je poškozený nebo má jinou příponu, než jaký je. Otevřete ho a uložte znovu.';
+const NUMBERS_GONE = 'Čísla v buňkách a vzorce jsou odstraněné.';
 export const NUMBERS_NOTE =
   'Krátká čísla v buňkách (mzdy, počty) se neprohledávají a zůstanou čitelná. Můžete je při uložení odstranit všechna.';
 function decodeText(b: Uint8Array): string {
@@ -338,6 +330,7 @@ async function imageToPdf(file: File): Promise<Blob> {
   const jpg = await new Promise<Blob>((ok, no) =>
     c.toBlob((b) => (b ? ok(b) : no(new Error('Obrázek je příliš velký.'))), 'image/jpeg', 0.92),
   );
+  const { PDFDocument } = await import('@cantoo/pdf-lib');
   const d = await PDFDocument.create();
   const img = await d.embedJpg(await jpg.arrayBuffer());
   const w = c.width > c.height ? 842 : 595;
@@ -356,15 +349,16 @@ const withoutFields = (t: string) =>
     .replace(/\t\t/g, '\n');
 
 /** Ručně zakryté plochy zmizí i z textu. Z údaje zakrytého jen zčásti se skryje i zbytek. */
-export function withRegions(
+export async function withRegions(
   doc: Opened,
   edits: Edit[],
   regions: PdfRegion[],
   removedPages: number[] = [],
-): { doc: Opened; edits: Edit[] } {
+): Promise<{ doc: Opened; edits: Edit[] }> {
   if ((!regions.length && !removedPages.length) || !doc.pdf) return { doc, edits };
   if (removedPages.length >= doc.pdf.pages.length)
     throw new Error('Vynechali jste všechny strany. Aspoň jednu nechte.');
+  const { applyPdfEdits } = await pdfLibrary();
   const { extraction, kept } = applyPdfEdits(doc.pdf, { regions, removedPages });
   const moved = edits.flatMap((e) =>
     kept.flatMap((k) => {
@@ -384,12 +378,19 @@ export async function writeFile(
   const values = [...new Map(edits.map((e) => [doc.text.slice(e.start, e.end), e.replacement])).entries()].map(
     ([value, replacement]) => ({ value, replacement }),
   );
+  const table = doc.kind === 'xlsx' || doc.kind === 'ods';
+  if (opts.asText && opts.dropNumbers && table) {
+    // Čísla zmizí při zápisu tabulky, text se proto bere až z hotové.
+    const w = await writeFile(doc, edits, { ...opts, asText: false });
+    const { text } = await openFile(new File([w.blob], 'tabulka' + doc.ext), () => {});
+    return { blob: new Blob([text], { type: 'text/plain;charset=utf-8' }), ext: '.txt', notes: [NUMBERS_GONE] };
+  }
   if (opts.asText || doc.kind === 'text') {
-    const out = applySpans(doc.text, edits);
-    assertClean(
-      out,
-      values.map((v) => v.value),
-    );
+    let out = writeText(doc.text, edits);
+    if (doc.json) {
+      out = writeJson(doc.json, edits);
+      cleanCheck(values.map((v) => v.value))(readJson(out)!.text);
+    }
     if (doc.rebuild && !opts.asText) return { blob: await makeDocx(out), ext: '.docx', notes: [] };
     return {
       blob: new Blob([doc.bom ? '\ufeff' : '', out], { type: 'text/plain;charset=utf-8' }),
@@ -399,6 +400,7 @@ export async function writeFile(
   }
   try {
     if (doc.kind === 'pdf') {
+      const { writeAnonymizedPdfWithReport } = await pdfLibrary();
       const r = await writeAnonymizedPdfWithReport(doc.pdf!, edits, values, {
         assets: await pdfAssets(),
         allowUnredactable: true,
@@ -465,7 +467,7 @@ export async function writeFile(
       opts,
     );
   } catch (e) {
-    if (e instanceof PdfVerifyError)
+    if ((e as Error).name === 'PdfVerifyError')
       throw new Error(
         'Závěrečná kontrola našla v PDF údaj, který měl zmizet. Soubor proto nevydáme. Zkuste místo PDF uložit jen text.',
       );
@@ -489,16 +491,6 @@ const unxml = (s: string) =>
       /&(lt|gt|quot|apos|amp);/g,
       (_, n) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' })[n as string]!,
     );
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** Poslední pojistka: žádný zakrytý údaj nesmí být v hotovém souboru. */
-export function assertClean(out: string, values: string[]) {
-  for (const v of values) {
-    if (v.replace(/[^\p{L}\p{N}]/gu, '').length < 4) continue;
-    if (new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(v.trim()).replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, 'u').test(out))
-      throw new Error(`Závěrečná kontrola našla v souboru údaj, který měl zmizet („${v}“). Soubor proto nevydáme.`);
-  }
-}
-
 const MIME: Partial<Record<Kind, string>> = {
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -509,8 +501,9 @@ const MIME: Partial<Record<Kind, string>> = {
 /** Čísla v buňkách, jejich vzorce a stejná čísla uložená podruhé u grafů a kontingenčních tabulek. */
 const withoutNumbers = (x: string, path: string) =>
   /xl\/worksheets\/[^/]+$/.test(path)
-    ? x.replace(/<((?:\w+:)?c)\b([^>]*[^/>])?>([\s\S]*?)<\/\1>/g, (m, tag, attrs = '', inner) =>
-        /\st="(?!n")/.test(attrs)
+    ? x.replace(/<((?:\w+:)?c)\b([^>]*[^/>])?>([\s\S]*?)<\/\1>/g, (m, tag, attrs = '') =>
+        // Bez typu, „n“ a „d“ (datum) jsou čísla, u ostatních buněk zmizí jen vzorec.
+        /\st=(["'])(?!(?:n|d)\1)/.test(attrs)
           ? m.replace(/<((?:\w+:)?f)\b[^>]*?(?:\/>|>[\s\S]*?<\/\1>)/g, '')
           : `<${tag}${attrs}/>`,
       )
@@ -518,7 +511,8 @@ const withoutNumbers = (x: string, path: string) =>
       ? x
           .replace(/<((?:\w+:)?num(?:Cache|Lit))>[\s\S]*?<\/\1>/g, '<$1><c:ptCount val="0"/></$1>')
           .replace(/<n v="[^"]*"/g, '<n v="0"')
-          .replace(/\s(?:min|max)Value="[^"]*"/g, '')
+          .replace(/<d v="[^"]*"/g, '<d v="1900-01-01T00:00:00"')
+          .replace(/\s(?:min|max)(?:Value|Date)="[^"]*"/g, '')
       : x;
 
 async function finishOffice(
@@ -530,7 +524,7 @@ async function finishOffice(
   const notes: string[] = [];
   let dropped = 0,
     objects = 0;
-  const values = edited.map((v) => v.value);
+  const check = cleanCheck(edited.map((v) => v.value));
   const scrub = scrubber(edited);
   for (const [path, f] of Object.entries(zip.files)) {
     if (f.dir) continue;
@@ -541,7 +535,7 @@ async function finishOffice(
       const y = x.replace(/<(?:\w+:)?(?:docPr|cNvPr)\b[^>]*>/g, (t) => t.replace(/\s(?:descr|title)="[^"]*"/g, ''));
       const z = scrub(dropNumbers && doc.kind === 'xlsx' ? withoutNumbers(y, path) : y);
       if (z !== x) zip.file(path, (x = z), { date });
-      assertClean(unxml(x) + '\n' + attributes(x).join('\n'), values);
+      check(unxml(x) + '\n' + attributes(x).join('\n'));
     } else if (/\/media\/|(?:^|\/)Pictures\//.test(path)) {
       const clean = dropImages ? null : await redraw(await f.async('blob'), path);
       if (!clean) dropped++;
@@ -556,7 +550,7 @@ async function finishOffice(
   }
   if (dropped) notes.push(`Odstraněné obrázky: ${dropped}.`);
   if (objects) notes.push(`Odstraněné vložené objekty: ${objects}.`);
-  if (dropNumbers && /^(?:xlsx|ods)$/.test(doc.kind)) notes.push('Čísla v buňkách a vzorce jsou odstraněné.');
+  if (dropNumbers && /^(?:xlsx|ods)$/.test(doc.kind)) notes.push(NUMBERS_GONE);
   const type = MIME[doc.kind]!;
   let out = zip;
   // OpenDocument musí začínat nezkomprimovaným souborem mimetype.

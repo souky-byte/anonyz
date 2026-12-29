@@ -6,7 +6,6 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { ACCEPT } from '../src/accept.ts';
 import { LABELS, type PiiType } from '../src/detect/types.ts';
-import { cleanName } from '../src/report.ts';
 import { DEFAULTS, parseSettings, type Style } from '../src/settings.ts';
 import { lockKey, openKey, type KeyFile } from '../src/vault.ts';
 import { createEngine, withSettings } from './engine.ts';
@@ -172,18 +171,18 @@ function write(to: string, data: string | Uint8Array, mode?: number) {
   fs.writeFileSync(tmp, data, { mode });
   fs.renameSync(tmp, to);
 }
-const taken = new Set<string>();
+/** Poslední použité číslo pro každý název, aby se u tisíců dokumentů nezkoušelo pokaždé od jedničky. */
+const numbers = new Map<string, number>();
+/** Volný název. Zapsat se musí hned, bez čekání na cokoli jiného. */
 function free(dir: string, name: string) {
   const { name: n, ext } = path.parse(name);
-  for (let i = 1; ; i++) {
-    const p = path.join(
-      dir,
-      i > 1 || name.startsWith('dokument-anonymni') ? `${n}-${String(i).padStart(3, '0')}${ext}` : name,
-    );
-    if (!taken.has(p) && !fs.existsSync(p)) {
-      taken.add(p);
-      return p;
-    }
+  const base = path.join(dir, name);
+  for (let i = (numbers.get(base) ?? 0) + 1; ; i++) {
+    const p =
+      i > 1 || name.startsWith('dokument-anonymni') ? path.join(dir, `${n}-${String(i).padStart(3, '0')}${ext}`) : base;
+    if (fs.existsSync(p)) continue;
+    numbers.set(base, i);
+    return p;
   }
 }
 function move(from: string, to: string) {
@@ -206,7 +205,7 @@ const cell = (s: string | number) => {
 const rows: Row[] = [];
 const HEAD = 'zdroj;výstup;stav;skryto;nejistých;poznámka;sha256\n';
 function log(r: Row) {
-  rows.push(r);
+  if (!v.sledovat) rows.push(r);
   if (v.protokol) {
     if (!fs.existsSync(v.protokol)) fs.writeFileSync(v.protokol, '\ufeff' + HEAD, { mode: 0o600 });
     fs.appendFileSync(
@@ -232,8 +231,14 @@ async function one({ file, rel }: Item) {
         key,
       },
     );
+    const folders =
+      settings.nazvySouboru === 'puvodni' && path.dirname(rel) !== '.' ? path.dirname(rel).split(path.sep) : [];
     const r = await engine.run(
-      { op: 'anonymize', file: { name: path.basename(file), bytes: new Uint8Array(fs.readFileSync(file)) }, options },
+      {
+        op: 'anonymize',
+        file: { name: path.basename(file), bytes: new Uint8Array(fs.readFileSync(file)), folders },
+        options,
+      },
       new AbortController().signal,
     );
     const f = (r.findings ?? []) as Finding[];
@@ -245,18 +250,7 @@ async function one({ file, rel }: Item) {
       key = { ...r.key, znacky: { ...key?.znacky, ...r.key.znacky } };
       write(path.resolve(v.klic!), keyPassword ? await lockKey(key, keyPassword) : JSON.stringify(key, null, 1), 0o600);
     }
-    const to = free(
-      path.join(
-        toReview ? review! : out,
-        ...(settings.nazvySouboru === 'puvodni' && path.dirname(rel) !== '.'
-          ? path
-              .dirname(rel)
-              .split(path.sep)
-              .map((d) => cleanName(d + '.x', []))
-          : []),
-      ),
-      r.file!.name,
-    );
+    const to = free(path.join(toReview ? review! : out, ...(r.file!.folders ?? [])), r.file!.name);
     write(to, r.file!.bytes);
     Object.assign(row, {
       output: shown(to),

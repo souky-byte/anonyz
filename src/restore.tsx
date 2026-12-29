@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
 import { readDocx, writeRestoredDocxWithReport } from '@doccloak/core/dom';
 import { explain } from './docs.ts';
-import { applySpans, isLocked, openKey, restoreSpans, type KeyFile } from './vault.ts';
+import { applySpans } from './text.ts';
+import { isLocked, openKey, restoreSpans, type KeyFile } from './vault.ts';
 import { save } from './panel.tsx';
 import { FileButton, Icon, Secret } from './ui.tsx';
 

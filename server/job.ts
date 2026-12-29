@@ -1,13 +1,12 @@
 /** Jeden dokument, jedno vlákno. Po dokončení vlákno zanikne i s pamětí, na disk se nic nezapisuje. */
-import './dom.ts';
 import { parentPort, workerData } from 'node:worker_threads';
-import { readDocx, writeRestoredDocxWithReport } from '@doccloak/core/dom';
 import { detectInChunks } from '../src/chunks.ts';
 import { applyDictionary, detect, policy, type ModelSpan, type PiiType } from '../src/detect/index.ts';
-import { explain, openFile, writeFile, type Edit, type Opened } from '../src/docs.ts';
+import type { Edit, Opened } from '../src/docs.ts';
 import { cleanName } from '../src/report.ts';
 import { compile, type Style } from '../src/settings.ts';
-import { applySpans, isToken, openKey, parseKey, restoreSpans, Vault, type KeyFile } from '../src/vault.ts';
+import { applySpans, writeText } from '../src/text.ts';
+import { isToken, openKey, parseKey, restoreSpans, Vault, type KeyFile } from '../src/vault.ts';
 
 export interface Options {
   style?: 'token' | 'label' | 'bar';
@@ -27,7 +26,8 @@ export type Op = 'anonymize' | 'detect' | 'restore';
 export type Job = {
   op: Op;
   text?: string;
-  file?: { name: string; bytes: Uint8Array<ArrayBuffer> };
+  /** `folders` jsou názvy složek nad souborem. Vrátí se bez údajů, které se v dokumentu skryly. */
+  file?: { name: string; bytes: Uint8Array<ArrayBuffer>; folders?: string[] };
   options: Options;
   lanes: number;
 };
@@ -47,7 +47,7 @@ export interface Span {
 }
 export type Result = {
   text?: string;
-  file?: { name: string; mediaType: string; bytes: Uint8Array };
+  file?: { name: string; mediaType: string; bytes: Uint8Array; folders?: string[] };
   findings?: Finding[] | Span[];
   key?: KeyFile | null;
   warnings?: string[];
@@ -70,13 +70,15 @@ const model = (chunk: string) =>
     waiting.set(id, (r) => (r.spans ? ok(r.spans) : no(new Error(r.error))));
     parentPort!.postMessage({ detect: chunk, id });
   });
+/** Samotný text knihovny pro dokumenty nepotřebuje a bez nich je odpověď několikrát rychlejší. */
+const documents = () => import('./documents.ts');
 const toFile = () => new File([job.file!.bytes], job.file!.name);
 const STYLE = { token: 'znacka', label: 'popisek', bar: 'pruh' } as const satisfies Record<string, Style>;
 const lastKey = async () => (o.key ? openKey(JSON.stringify(o.key), o.keyPassword) : undefined);
 
 async function analyze() {
   const doc: Opened = job.file
-    ? await openFile(toFile(), () => {}, o.password)
+    ? await (await documents()).openFile(toFile(), () => {}, o.password)
     : { name: '', kind: 'text', ext: '.txt', text: job.text!, notes: [], images: 0, file: new File([], '') };
   if (!doc.text.trim()) throw new Error('V dokumentu není žádný čitelný text.');
   const vault = new Vault(await lastKey());
@@ -132,32 +134,30 @@ async function anonymize(): Promise<Result> {
       g.certain ||= f.sure;
     } else groups.set(key, { type: f.type, replacement, count: 1, certain: f.sure });
   }
-  const out = await writeFile(doc, edits, {
+  const rest = {
+    findings: [...groups.values()],
+    key: used.size ? vault.keyFile(used) : null,
+    readable: open.size,
+  };
+  if (!job.file) return { text: writeText(doc.text, edits), ...rest, warnings: [] };
+  const out = await (
+    await documents()
+  ).writeFile(doc, edits, {
     asText: o.output === 'text',
     dropImages: !o.keepImages,
     dropNumbers: o.removeNumbers,
   });
-  const rest = {
-    findings: [...groups.values()],
-    key: used.size ? vault.keyFile(used) : null,
-    warnings: [...doc.notes, ...out.notes],
-    readable: open.size,
-  };
-  if (!job.file) return { text: await out.blob.text(), ...rest };
-  const name =
-    o.fileName === 'original'
-      ? cleanName(
-          job.file.name,
-          edits.map((e) => doc.text.slice(e.start, e.end)),
-        ) + '-anonymni'
-      : 'dokument-anonymni';
+  const values = edits.map((e) => doc.text.slice(e.start, e.end));
+  const name = o.fileName === 'original' ? cleanName(job.file.name, values) + '-anonymni' : 'dokument-anonymni';
   return {
     file: {
       name: name + out.ext,
       mediaType: out.blob.type || 'application/octet-stream',
       bytes: new Uint8Array(await out.blob.arrayBuffer()),
+      ...(job.file.folders && { folders: job.file.folders.map((f) => cleanName(f + '.x', values)) }),
     },
     ...rest,
+    warnings: [...doc.notes, ...out.notes],
   };
 }
 
@@ -168,6 +168,7 @@ async function restore(): Promise<Result> {
     return { text: applySpans(job.text!, r.spans), restored: r.spans.length, unknown: r.unknown };
   }
   if (!/\.docx$/i.test(job.file.name)) throw new Error('Údaje umíme vrátit do textu a do souboru .docx.');
+  const { readDocx, writeRestoredDocxWithReport } = await documents();
   const x = await readDocx(toFile());
   const r = restoreSpans(x.plainText, key);
   const w = await writeRestoredDocxWithReport(x, r.spans, {
@@ -186,8 +187,8 @@ async function restore(): Promise<Result> {
 
 ({ anonymize, detect: find, restore })[job.op]().then(
   (result) => parentPort!.postMessage({ result }),
-  (e) => {
-    const m = explain(e);
+  async (e) => {
+    const m = job.file ? (await documents()).explain(e) : (e as Error).message;
     parentPort!.postMessage({
       failed:
         m === 'heslo'

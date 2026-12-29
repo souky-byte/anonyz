@@ -4,7 +4,7 @@ import { Identity, LABELS, TYPES, type PiiType } from './detect/index.ts';
 import type { Style } from './settings.ts';
 
 export const BAR = '█████';
-export const isToken = (s: string) => /^\[[A-Z]+_\d{4}\]$/.test(s);
+export const isToken = (s: string) => /^\[[A-Z]+_\d{4,6}\]$/.test(s);
 export interface KeyFile {
   format: 'anonyz-klic';
   verze: 1;
@@ -15,22 +15,32 @@ export class Vault {
   readonly identity = new Identity();
   private tokens = new Map<string, string>();
   private originals = new Map<string, string>();
+  /** Kolik značek už má který druh údaje. */
+  private counts: Partial<Record<PiiType, number>> = {};
   /** S dřívějším klíčem dostanou stejné údaje stejné značky jako minule. */
   constructor(key?: KeyFile) {
     for (const [token, value] of Object.entries(key?.znacky ?? {})) {
-      const type = /^\[([A-Z]+)_\d{4}\]$/.exec(token)?.[1] as PiiType | undefined;
+      const type = /^\[([A-Z]+)_\d{4,6}\]$/.exec(token)?.[1] as PiiType | undefined;
       if (type) {
         this.tokens.set(this.identity.keyOf(type, value), token);
         this.originals.set(token, value);
+        this.counts[type] = (this.counts[type] ?? 0) + 1;
       }
     }
+  }
+  /** Čtyřmístných čísel je 9 000. Od poloviny se losuje šestimístné, aby se volné vždy brzy našlo. */
+  private number(type: PiiType) {
+    const n = crypto.getRandomValues(new Uint32Array(1))[0];
+    return (this.counts[type] ?? 0) < 4500 ? 1000 + (n % 9000) : 100000 + (n % 900000);
   }
   token(type: PiiType, key: string, value: string): string {
     let t = this.tokens.get(key);
     // Náhodné číslo: cizí převodní klíč pak skoro jistě nedoplní nesprávné jméno.
     if (!t) {
-      do t = `[${type}_${1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 9000)}]`;
+      if (this.counts[type]! >= 450000) throw new Error('Značek je příliš mnoho. Zvolte popisek nebo pruh.');
+      do t = `[${type}_${this.number(type)}]`;
       while (this.originals.has(t));
+      this.counts[type] = (this.counts[type] ?? 0) + 1;
       this.tokens.set(key, t);
       this.originals.set(t, value);
     } else if (type === 'OSOBA' && value.split(/\s+/).length > this.originals.get(t)!.split(/\s+/).length)
@@ -99,7 +109,7 @@ export function restoreSpans(text: string, key: KeyFile) {
   const spans: { start: number; end: number; replacement: string }[] = [];
   const unknown = new Set<string>();
   for (const m of text.matchAll(
-    new RegExp(`\\[(${types})\\\\?[ _-]?(\\d{4})\\]|(?<![\\p{L}\\d_])(${types})\\\\?[ _-](\\d{4})(?!\\d)`, 'giu'),
+    new RegExp(`\\[(${types})\\\\?[ _-]?(\\d{4,6})\\]|(?<![\\p{L}\\d_])(${types})\\\\?[ _-](\\d{4,6})(?!\\d)`, 'giu'),
   )) {
     const id = `${(m[1] ?? m[3]).toUpperCase()}_${m[2] ?? m[4]}`;
     const v = byId.get(id);
@@ -108,13 +118,3 @@ export function restoreSpans(text: string, key: KeyFile) {
   }
   return { spans, unknown: [...unknown] };
 }
-export const applySpans = (text: string, spans: { start: number; end: number; replacement: string }[]) => {
-  let out = '',
-    at = 0;
-  for (const s of [...spans].sort((a, b) => a.start - b.start)) {
-    if (s.start < at) continue;
-    out += text.slice(at, s.start) + s.replacement;
-    at = s.end;
-  }
-  return out + text.slice(at);
-};

@@ -3,9 +3,11 @@ import type { PdfRegion } from '@doccloak/core/pdf';
 import {
   applyDictionary,
   cleanTerm,
+  force,
   hideTerm,
   knownNames,
   LABELS,
+  oldKey,
   policy,
   propagate,
   TYPES,
@@ -158,6 +160,7 @@ export function reset() {
   decisions.value = {};
   seen.value = {};
   past.value = [];
+  resumed = {};
   vault = new Vault(lastKey);
   defaults();
 }
@@ -253,18 +256,29 @@ async function run() {
         patch(id, { state: 'hotovo', opened, findings: [] });
         continue;
       }
-      // Rozdělaná práce má nálezy s sebou. Kdyby se text přečetl jinak, hledá se znovu.
-      if (d.saved?.text === opened.text) {
-        patch(id, { state: 'hotovo', opened, findings: d.saved.findings, checked: d.saved.checked, saved: undefined });
+      // Rozdělaná práce má nálezy s sebou. Když se text přečte jinak nebo hledala jiná verze, hledá se znovu.
+      const saved = d.saved?.text === opened.text ? d.saved : undefined;
+      let findings = saved?.findings ?? [];
+      if (!saved || resumed.app) {
+        say('Hledám osobní údaje', 0);
+        findings = await find(opened.text, (p) => say('Hledám osobní údaje', p), opened.hints);
+        if (saved)
+          findings = force(
+            findings,
+            saved.findings.filter((f) => f.forced),
+          );
+      }
+      if (g !== generation) continue;
+      findings = dictionary(opened.text, findings);
+      if (saved && !resumed.app && !resumed.rules) {
+        patch(id, { state: 'hotovo', opened, findings, checked: saved.checked, saved: undefined });
         continue;
       }
-      say('Hledám osobní údaje', 0);
-      const findings = dictionary(
-        opened.text,
-        await find(opened.text, (p) => say('Hledám osobní údaje', p), opened.hints),
-      );
-      if (g !== generation) continue;
-      patch(id, { state: 'hotovo', opened, findings, checked: false });
+      if (d.saved) {
+        carryOver(opened.text, findings);
+        opened.notes = [...opened.notes, CHANGED];
+      }
+      patch(id, { state: 'hotovo', opened, findings, checked: false, saved: undefined });
       crossCheck();
     } catch (e) {
       if (g !== generation) continue;
@@ -277,6 +291,13 @@ async function run() {
   running = false;
 }
 
+/** Počet nestačí: dvě části jména se můžou spojit a jiné jméno přibýt. */
+const same = (a: Finding[], b: Finding[]) =>
+  a.length === b.length &&
+  a.every((x, i) => {
+    const y = b[i];
+    return x.start === y.start && x.end === y.end && x.type === y.type && x.sure === y.sure;
+  });
 /** Jméno nalezené v jednom dokumentu se dohledá i v ostatních. */
 function crossCheck() {
   const ready = docs.value.filter((d) => d.opened);
@@ -286,7 +307,7 @@ function crossCheck() {
   docs.value = docs.value.map((d) => {
     if (!d.opened) return d;
     const f = propagate(d.opened.text, d.findings, all);
-    return f.length === d.findings.length ? d : { ...d, findings: f, checked: false };
+    return same(f, d.findings) ? d : { ...d, findings: f, checked: false };
   });
 }
 
@@ -390,7 +411,7 @@ export async function exportDoc(
     d.name,
     d.findings.filter((f) => isHidden(keyOf(d, f), f.type)).map((f) => textOf(d, f)),
   );
-  const r = withRegions(d.opened!, edits, d.regions, d.removed);
+  const r = await withRegions(d.opened!, edits, d.regions, d.removed);
   const w = await writeFile(r.doc, r.edits, {
     asText: text,
     dropImages: dropImages.value,
@@ -414,9 +435,29 @@ export async function exportDoc(
 }
 
 // ---------- rozdělaná práce ----------
+const APP = document.documentElement.dataset.verze;
+const CHANGED =
+  'Práce vznikla s jiným nastavením nebo v jiné verzi Anonyzu. Platí nynější nastavení, dokument proto znovu zkontrolujte.';
+/** V čem se otevřená práce liší od této kopie: pravidla, verze aplikace, starý zápis klíčů. */
+let resumed: { rules?: boolean; app?: boolean; old?: boolean } = {};
+/** Rozhodnutí z práce uložené jinde. „Skrýt“ platí dál, „nechat čitelné“ ustoupí slovníku. */
+function carryOver(text: string, findings: Finding[]) {
+  const next = { ...decisions.value };
+  for (const f of findings) {
+    const value = text.slice(f.start, f.end),
+      key = vault.identity.keyOf(f.type, value);
+    if (resumed.old && next[oldKey(f.type, value)]) next[key] = true;
+    if (f.forced && next[key] === false) delete next[key];
+  }
+  decisions.value = next;
+}
 export interface Work {
   format: 'anonyz-prace';
-  verze: 1;
+  /** Verze 1 (Anonyz 0.2.0) nemá `settings` ani `app`. */
+  verze: 1 | 2;
+  /** Nastavení a verze aplikace, se kterými nálezy vznikly. */
+  settings?: string;
+  app?: string;
   docs: Saved[];
   decisions: Record<string, boolean>;
   seen: Record<string, boolean>;
@@ -433,7 +474,9 @@ export function snapshot(): { work: Work; files: File[] } {
     files: ready.map((d) => d.file),
     work: {
       format: 'anonyz-prace',
-      verze: 1,
+      verze: 2,
+      settings: settingsFile(settings.value),
+      app: APP,
       docs: ready.map((d) => ({
         name: d.name,
         text: d.opened?.text ?? '',
@@ -455,13 +498,21 @@ export function snapshot(): { work: Work; files: File[] } {
 }
 export function resume(work: Work, files: File[]) {
   reset();
+  resumed = { rules: work.settings !== settingsFile(settings.value), app: work.app !== APP, old: work.verze === 1 };
   vault = new Vault(work.key);
   decisions.value = work.decisions;
   seen.value = work.seen;
-  typeOn.value = work.typeOn;
-  style.value = work.style;
   asText.value = work.asText;
-  dropImages.value = work.dropImages;
-  dropNumbers.value = work.dropNumbers;
+  if (resumed.rules) {
+    // Práce uložená s jiným nastavením nesmí obejít to nynější, třeba zamčené správcem. Zpřísnit ho může.
+    typeOn.value = Object.fromEntries(Object.entries(work.typeOn).filter(([, on]) => on));
+    dropImages.value ||= work.dropImages;
+    dropNumbers.value ||= work.dropNumbers;
+  } else {
+    typeOn.value = work.typeOn;
+    style.value = work.style;
+    dropImages.value = work.dropImages;
+    dropNumbers.value = work.dropNumbers;
+  }
   add(files.map((f, i) => blank(f, work.docs[i])));
 }

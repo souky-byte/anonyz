@@ -69,33 +69,57 @@ export function Pages({ d, focus }: { d: Doc; focus: string | null }) {
 function Page({ d, pv, index, focus }: { d: Doc; pv: PdfPreview; index: number; focus: string | null }) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 595, height: 842 });
-  const [page, setPage] = useState<RenderedPage | null>(null);
+  const [page, setPage] = useState<Pick<RenderedPage, 'widthPx' | 'heightPx' | 'transform'> | null>(null);
   const [drag, setDrag] = useState<number[] | null>(null);
   useEffect(() => {
     void pv.pageSize(index).then(setSize);
-    let done = false;
+    // Obraz strany zabírá kolem šesti megabajtů. Drží se proto jen u stran poblízku, u ostatních zůstane prázdné místo.
+    let near = false,
+      busy = false,
+      shown: HTMLCanvasElement | undefined;
+    const free = (c: HTMLCanvasElement | OffscreenCanvas) => (c.width = c.height = 0);
+    const hide = () => {
+      if (!shown) return;
+      shown.remove();
+      free(shown);
+      shown = undefined;
+      setPage(null);
+    };
+    const show = async () => {
+      if (busy || shown) return;
+      busy = true;
+      try {
+        const { canvas, widthPx, heightPx, transform } = await pv.render(index, 1.7);
+        const drawn = (canvas as unknown as { canvas: HTMLCanvasElement | OffscreenCanvas }).canvas;
+        if (near) {
+          shown = document.createElement('canvas');
+          shown.width = widthPx;
+          shown.height = heightPx;
+          shown.getContext('2d')!.drawImage(drawn, 0, 0);
+          box.current!.prepend(shown);
+          setPage({ widthPx, heightPx, transform });
+        }
+        free(drawn);
+      } catch {
+        /* strana bez obrazu; nálezy zůstávají v textu */
+      }
+      busy = false;
+    };
     const io = new IntersectionObserver(
       (e) => {
-        if (done || !e.some((x) => x.isIntersecting)) return;
-        done = true;
-        io.disconnect();
-        void pv
-          .render(index, 1.7)
-          .then((r) => {
-            const src = r.canvas as unknown as { canvas?: CanvasImageSource };
-            const c = document.createElement('canvas');
-            c.width = r.widthPx;
-            c.height = r.heightPx;
-            c.getContext('2d')!.drawImage((src.canvas ?? src) as CanvasImageSource, 0, 0);
-            box.current?.prepend(c);
-            setPage(r);
-          })
-          .catch(() => {});
+        near = e[e.length - 1].isIntersecting;
+        if (near) void show();
+        else hide();
       },
-      { rootMargin: '600px' },
+      // scrollMargin platí uvnitř posuvného panelu, rootMargin pro celé okno. Starší prohlížeč neznámý údaj přeskočí.
+      { rootMargin: '600px', scrollMargin: '600px' } as IntersectionObserverInit,
     );
     io.observe(box.current!);
-    return () => io.disconnect();
+    return () => {
+      io.disconnect();
+      near = false;
+      hide();
+    };
   }, []);
   const at = (e: PointerEvent) => {
     const r = box.current!.getBoundingClientRect();
@@ -158,7 +182,7 @@ function Page({ d, pv, index, focus }: { d: Doc; pv: PdfPreview; index: number; 
           setDrag([x, y, x, y]);
         }}
         onPointerMove={(e) => {
-          if (drag) {
+          if (drag && page) {
             const [x, y] = at(e);
             setDrag([drag[0], drag[1], x, y]);
           }
@@ -167,12 +191,12 @@ function Page({ d, pv, index, focus }: { d: Doc; pv: PdfPreview; index: number; 
           if (!drag) return;
           const [a, b, c, f] = drag;
           setDrag(null);
-          if (Math.abs(c - a) < 6 || Math.abs(f - b) < 6) return;
+          if (!page || Math.abs(c - a) < 6 || Math.abs(f - b) < 6) return;
           S.setRegions(d.id, [
             ...d.regions,
             {
               page: index,
-              rect: pixelRectToUserRect(page!.transform, {
+              rect: pixelRectToUserRect(page.transform, {
                 x0: Math.min(a, c),
                 y0: Math.min(b, f),
                 x1: Math.max(a, c),

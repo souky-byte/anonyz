@@ -218,6 +218,7 @@ function start() {
       kind = '',
       bytes = 0,
       result: Result | undefined,
+      release: (() => void) | undefined,
       status = 0;
     try {
       if (get && path === '/')
@@ -246,6 +247,7 @@ function start() {
       res.on('close', () => {
         if (!res.writableEnded) gone.abort();
       });
+      release = engine!.enter();
       const job = await readJob(req, op);
       kind = job.file ? (/\.(\w{1,5})$/.exec(job.file.name)?.[1].toLowerCase() ?? '?') : 'json';
       bytes = job.file?.bytes.length ?? job.text!.length;
@@ -292,6 +294,7 @@ function start() {
             : { ...(!req.complete && { Connection: 'close' }) },
       );
     } finally {
+      release?.();
       // Do logu jde jen kdo, co, kdy a s jakým výsledkem. Nikdy obsah, název souboru ani adresa klienta.
       if (op) {
         status ||= res.statusCode;

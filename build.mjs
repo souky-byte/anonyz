@@ -142,6 +142,8 @@ await build({
   entryPoints: ['server/index.ts', 'server/job.ts', 'server/model.ts', 'server/cli.ts'],
   outdir: 'dist/server',
   bundle: true,
+  splitting: true, // knihovny pro dokumenty se načtou, až když přijde soubor
+  chunkNames: 'cast-[hash]',
   platform: 'node',
   format: 'esm',
   target: 'node22',

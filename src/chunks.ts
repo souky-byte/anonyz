@@ -12,11 +12,13 @@ export async function detectInChunks(
   for (let at = 0; at < text.length;) {
     let end = Math.min(text.length, at + SIZE);
     if (end < text.length) {
-      const nl = Math.max(text.lastIndexOf('\n', end), text.lastIndexOf('. ', end));
-      if (nl > at + SIZE / 2) end = nl + 1;
+      // Hledá se jen v tomto kusu. Bez výřezu by se u textu bez konců řádků pokaždé prošel celý dokument.
+      const part = text.slice(at, end + 2);
+      const nl = Math.max(part.lastIndexOf('\n', SIZE), part.lastIndexOf('. ', SIZE));
+      if (nl > SIZE / 2) end = at + nl + 1;
       else {
-        const sp = text.lastIndexOf(' ', end);
-        if (sp > at) end = sp;
+        const sp = part.lastIndexOf(' ', SIZE);
+        if (sp > 0) end = at + sp;
       }
     }
     chunks.push([at, end]);

@@ -52,6 +52,8 @@ interface Rule {
   re: RegExp;
   ok?: Check;
   group?: number;
+  /** Rychlejší hledání se stejným výsledkem jako matchAll, pro výrazy, které by jinak zkoušely každé písmeno. */
+  find?: (text: string, re: RegExp) => Iterable<RegExpExecArray>;
 }
 /** `\\b` v JavaScriptu nezná písmena s diakritikou („narozený“), proto ho nahradí hranicí podle Unicode. */
 const czechBoundaries = (re: RegExp) =>
@@ -64,12 +66,33 @@ const OFFICIAL =
   /(?:IČO?|IČ|č\.\s?j\.|č\. ?jedn\.|sp\.\s?zn\.|zn\.|smlouv\p{L}* č\.|faktur\p{L}* č\.|DOKLAD č\.|variabilní symbol|VS|KS|SS|parc\.? ?č\.|p\.\s?č\.|LV|usnesení č\.|objednávk\p{L}*(?: č\.)?|Ticket #?|portu?|verze|§)\s*:?\s*$/iu;
 const NOT_MONEY = /^\s*(?:Kč|CZK|EUR|€|USD|,-|,–|%|m2|m²|kg|km|ks)/i;
 
+/** E-mail se hledá od zavináče zpátky. Výraz od začátku by na dlouhém textu bez mezer běžel kvadraticky. */
+function* emails(text: string, re: RegExp) {
+  const at = new RegExp(re.source, 'yiu');
+  let last = 0;
+  for (const m of text.matchAll(/@|[([](?:at|zavináč)[)\]]/giu)) {
+    let i = m.index;
+    if (i < last) continue;
+    if (i > last && /\s/.test(text[i - 1])) i--;
+    const end = i;
+    while (i > last && /[\p{L}\p{N}._%+-]/u.test(text[i - 1])) i--;
+    if (i === end) continue;
+    at.lastIndex = i;
+    const hit = at.exec(text);
+    if (hit) {
+      last = at.lastIndex;
+      yield hit;
+    }
+  }
+}
+
 const RULES: Rule[] = (
   [
     // Mezera za tečkou jen u první části domény: v „jan@firma.cz. Děkuji“ už začíná další věta.
     {
       type: 'EMAIL',
       re: /[\p{L}\p{N}._%+-]+\s?(?:@|\(at\)|\[at\]|\(zavináč\)|\[zavináč\])\s?[\p{L}\p{N}-]+(?:\s?(?:\.|\(dot\)|\(tečka\))\s?[\p{L}\p{N}-]+(?:(?:\.| \. |\s?(?:\(dot\)|\(tečka\))\s?)[\p{L}\p{N}-]+)*)?(?<=\p{L}{2})/giu,
+      find: emails,
     },
     // Čísla zalomená na konci řádku
     {
@@ -161,7 +184,7 @@ const RULES: Rule[] = (
     {
       type: 'SIT',
       re: /(?<![\d.])(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?![\d.])/g,
-      ok: (m, t, i) => !/verze|version|v\.?\s*$/i.test(before(t, i, 10)),
+      ok: (_, t, i) => !/verze|version|v\.?\s*$/i.test(before(t, i, 10)),
     },
     { type: 'SIT', re: /\b[0-9A-F]{2}(?:[:-][0-9A-F]{2}){5}\b/gi },
     { type: 'SIT', re: /(?<![\w:])(?:[0-9a-f]{1,4}:){4,7}[0-9a-f]{0,4}(?::[0-9a-f]{1,4})*(?![\w:])/gi },
@@ -269,14 +292,14 @@ const COMPANY =
 const PERSONAL_ADDR = /byt(?:em|om)|bydl|pobyt|hlášen|narozen|nar\./iu;
 
 /** Je adresa sídlem firmy nebo úřadu? (Naposledy zmíněná byla firma, ne člověk.) */
-export function isCompanySeat(text: string, at: number, people: Finding[]): boolean {
+export function isCompanySeat(text: string, at: number, peopleFrom: (from: number) => Finding[]): boolean {
   const from = Math.max(0, at - 130);
   const ctx = text.slice(from, at);
   let last = -1;
   for (const m of ctx.matchAll(COMPANY)) last = m.index! + m[0].length;
   if (last < 0 || ctx.slice(last).split('\n').length > 2) return false;
   if (PERSONAL_ADDR.test(ctx.slice(last))) return false;
-  return !people.some((p) => p.type === 'OSOBA' && p.start >= from + last && p.end <= at);
+  return !peopleFrom(from + last).some((p) => p.start >= from + last && p.end <= at);
 }
 
 const CONNECT =
@@ -348,7 +371,7 @@ function readAddress(text: string, from: number): number {
 const ADDR_TRIGGER =
   /(?:(?:trvale |naposledy )?byt(?:em|om)|byt na|dům na|bydliště|bydlištěm|bydl(?:í|ím|im|el|ela)(?: na adrese| v obci| v| na)?|na adrese|v obci|žije v(?: obci)?|místem pobytu|pobytem|trvale hlášen[aý]?|adresa|adresu|wohnhaft in|residing at|lives at)\s*:?\s+/giu;
 const ADDR_FULL =
-  /(?:(?:\p{Lu}|(?:ul|nám|tř)\. ?\p{Lu})[\p{L}.]*(?: [\p{L}.]+){0,3} \d{1,4}[a-z]?(?:\/\d{1,4}[a-z]?)?\s*,?\s*)?(?<!\d)\d{3} ?\d{2} \p{Lu}\p{Ll}+(?: (?:nad|pod|u|na|v) \p{Lu}\p{Ll}+| \p{Lu}\p{Ll}+){0,2}(?: \d{1,2}(?!\d))?/gu;
+  /(?:(?:\p{Lu}|(?:ul|nám|tř)\. ?\p{Lu})[\p{L}.]{0,40}(?: [\p{L}.]+){0,3} \d{1,4}[a-z]?(?:\/\d{1,4}[a-z]?)?\s*,?\s*)?(?<!\d)\d{3} ?\d{2} \p{Lu}\p{Ll}+(?: (?:nad|pod|u|na|v) \p{Lu}\p{Ll}+| \p{Lu}\p{Ll}+){0,2}(?: \d{1,2}(?!\d))?/gu;
 
 export function runRules(text: string): Finding[] {
   const out: Finding[] = [];
@@ -356,7 +379,7 @@ export function runRules(text: string): Finding[] {
     if (end > start) out.push({ type, start, end, sure, by: 'pravidlo' });
   };
   for (const r of [...RULES, ...PERSON_CTX])
-    for (const m of text.matchAll(r.re)) {
+    for (const m of r.find ? r.find(text, r.re) : text.matchAll(r.re)) {
       const v = r.group ? m[r.group] : m[0];
       if (!v) continue;
       const at = r.group ? m.index! + m[0].lastIndexOf(v) : m.index!;
@@ -388,9 +411,9 @@ const EXTRAS: Rule[] = (
     { type: 'ICO', re: /\b(?:CZ|SK) ?\d{8,10}\b/g },
     {
       type: 'CASTKA',
-      re: /(?<![\d.,/])(?:\d{1,3}(?:[ .\u00a0\u202f]\d{3})+|\d+)(?:[,.]\d{1,2})?(?:,[-–]+)?(?:\s?(?:tis\.|mil\.|mld\.|tisíc|milion\p{L}*|miliard\p{L}*))?\s?(?:Kč|CZK|EUR|eur\p{L}*|€|USD|\$|korun\p{L}*)(?!\p{L})/gu,
+      re: /(?<![\d.,/])(?:\d{1,3}(?:[ .\u00a0\u202f]\d{3}){1,6}|\d+)(?:[,.]\d{1,2})?(?:,[-–]+)?(?:\s?(?:tis\.|mil\.|mld\.|tisíc|milion\p{L}*|miliard\p{L}*))?\s?(?:Kč|CZK|EUR|eur\p{L}*|€|USD|\$|korun\p{L}*)(?!\p{L})/gu,
     },
-    { type: 'CASTKA', re: /(?<![\d.,/])\d{1,3}(?:[ .\u00a0\u202f]?\d{3})*,[-–]+/g },
+    { type: 'CASTKA', re: /(?<![\d.,/])\d{1,3}(?:[ .\u00a0\u202f]?\d{3}){0,6},[-–]+/g },
     { type: 'CASTKA', re: /(?:Kč|CZK|EUR|€|USD|\$)\s?\d{1,3}(?:[ .,\u00a0]?\d{3})*(?:[,.]\d{1,2})?(?!\d)/g },
     { type: 'CASTKA', re: /\(\s*slovy:?\s+([^)\n]{3,120})\)/giu, group: 1 },
     {
@@ -455,7 +478,8 @@ function labelled(text: string, add: Add) {
     }
   };
   lines.forEach(({ s, l }, i) => {
-    const m = /^\s*([^:|\t]{2,40}?)\s*[:|\t]\s*(.*)$/u.exec(l);
+    // Odsazení se odřízne předem: výraz by jinak u řádku plného mezer zkoušel všechny jejich kombinace.
+    const m = /^([^:|\t]{2,40}?)\s*[:|\t]\s*(.*)$/u.exec(l.trimStart());
     if (m && m[2].trim()) value(m[1].trim(), s + l.length - m[2].length, m[2]);
     else {
       const label = l.trim().replace(/:$/, '');

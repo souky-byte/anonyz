@@ -127,7 +127,7 @@ function Export({ d }: { d: Doc }) {
   const checked = ready.filter((x) => x.checked);
   const many = S.docs.value.length > 1;
   const images = o.images > 0 && !S.asText.value;
-  const cells = /^(?:xlsx|ods)$/.test(o.kind) && !S.asText.value;
+  const cells = /^(?:xlsx|ods)$/.test(o.kind);
   const keepName = S.settings.value.nazvySouboru === 'puvodni';
   useEffect(() => {
     setErr('');
