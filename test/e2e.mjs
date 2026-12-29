@@ -624,7 +624,8 @@ await Promise.all([
     const a = o.buf.toString();
     const t = (await saveDoc(p, '#protokol')).buf.toString();
     assert.match(t, /PROTOKOL O ANONYMIZACI[\s\S]*Otisk výstupu[\s\S]*Jména osob: 3×/);
-    assert.ok(!/Novák|Svobod|777/.test(t), t);
+    // Otisk je náhodný a „777“ v něm může vyjít.
+    assert.ok(!/Novák|Svobod|777/.test(t.replace(/[0-9a-f]{64}/g, '')), t);
     await p.click('#klic-heslo');
     await p.fill('.export .secret input', 'tajné');
     const k = await saveDoc(p, '.export .secret button');
