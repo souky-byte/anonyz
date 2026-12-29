@@ -105,13 +105,15 @@ export const settingsFile = (s: Settings) =>
 /** „ZAM-#####“: # je číslice, ? písmeno, * libovolný počet písmen a číslic. Zkušení mohou napsat regulární výraz mezi lomítka. */
 export function compile(raw: string): RegExp {
   const v = raw.trim();
+  // Víc hvězdiček za sebou znamená totéž co jedna, jen by se hledalo o řády déle.
+  const stars = v.replace(/\*+/g, '*');
   const re = /^\/(.+)\/(i?)$/.exec(v);
   let out: RegExp;
   try {
     out = re
       ? new RegExp(re[1], 'gu' + re[2])
       : new RegExp(
-          `(?<![\\p{L}\\p{N}])${[...v].map((c) => (c === '#' ? '\\d' : c === '?' ? '\\p{L}' : c === '*' ? '[\\p{L}\\p{N}]*' : /\s/.test(c) ? '\\s' : c.replace(/[.*+?^${}()|[\]\\/]/, '\\$&'))).join('')}(?![\\p{L}\\p{N}])`,
+          `(?<![\\p{L}\\p{N}])${[...stars].map((c) => (c === '#' ? '\\d' : c === '?' ? '\\p{L}' : c === '*' ? '[\\p{L}\\p{N}]*' : /\s/.test(c) ? '\\s' : c.replace(/[.*+?^${}()|[\]\\/]/, '\\$&'))).join('')}(?![\\p{L}\\p{N}])`,
           'giu',
         );
   } catch {

@@ -141,6 +141,7 @@ function start() {
     }
     const type = req.headers['content-type'] ?? '';
     const body = Buffer.concat(parts);
+    parts.length = 0;
     const options = (o: unknown) => {
       const c = checkOptions(o);
       return op === 'restore' ? c : withSettings(settings, c);
@@ -247,21 +248,22 @@ function start() {
       res.on('close', () => {
         if (!res.writableEnded) gone.abort();
       });
+      if (stopping) throw new Failure(503, 'stopping', 'Server se vypíná. Zkuste to za chvíli znovu.');
       release = engine!.enter();
       const job = await readJob(req, op);
       kind = job.file ? (/\.(\w{1,5})$/.exec(job.file.name)?.[1].toLowerCase() ?? '?') : 'json';
       bytes = job.file?.bytes.length ?? job.text!.length;
       if (download && (!job.file || op === 'detect'))
         throw new Failure(400, 'bad-request', 'Parametr download=1 je jen pro soubory.');
-      result = await engine!.run(job, gone.signal);
-      const { file, ...rest } = result;
       // Značky by bez převodního klíče nešlo vrátit a klíč do hlaviček nepatří, proto download počítá s nevratným nahrazením.
-      if (download && rest.key)
+      if (download && op === 'anonymize' && (job.options.style ?? 'token') === 'token')
         throw new Failure(
           400,
           'bad-request',
           'Parametr download=1 nevrací převodní klíč. Přidejte options.style "bar" nebo "label", nebo použijte odpověď JSON.',
         );
+      result = await engine!.run(job, gone.signal);
+      const { file, ...rest } = result;
       if (download)
         return send(res, 200, Buffer.from(file!.bytes), {
           'Content-Type': file!.mediaType,
@@ -287,8 +289,8 @@ function start() {
         res,
         f.status,
         JSON.stringify({ error: { code: f.code, message: f.message } }),
-        f.status === 429
-          ? { 'Retry-After': 10 }
+        f.status === 429 || f.status === 503
+          ? { 'Retry-After': 10, ...(f.status === 503 && { Connection: 'close' }) }
           : f.status === 401
             ? { 'WWW-Authenticate': 'Bearer' }
             : { ...(!req.complete && { Connection: 'close' }) },

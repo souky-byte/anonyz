@@ -113,7 +113,10 @@ export function createEngine({
           transferList: job.file ? [job.file.bytes.buffer] : [],
           resourceLimits: { maxOldGenerationSizeMb: 1536 },
         });
+        let ended = false;
         const end = (fn: () => void) => {
+          if (ended) return;
+          ended = true;
           clearTimeout(timer);
           gone.removeEventListener('abort', leave);
           asks = asks.filter((a) => a.owner !== w);
@@ -137,6 +140,8 @@ export function createEngine({
           console.error('chyba vlákna:', e.code ?? e.name);
           end(() => no(new Failure(500, 'internal', 'Dokument se nepodařilo zpracovat.')));
         });
+        // Vlákno může skončit i beze zprávy. Bez tohohle by místo drželo až do časového limitu.
+        w.on('exit', () => end(() => no(new Failure(500, 'internal', 'Dokument se nepodařilo zpracovat.'))));
       });
     } finally {
       const n = line.shift();

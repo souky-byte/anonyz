@@ -13,7 +13,6 @@ const PATHS = {
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   reset: 'M4 12a8 8 0 1 0 3-6.2M4 4v4h4',
   file: 'M6 3h8l5 5v13H6zM14 3v5h5',
-  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
 };
 export const Icon = ({ n }: { n: keyof typeof PATHS }) => (
   <svg

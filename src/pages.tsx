@@ -1,5 +1,5 @@
 /** Strany PDF: nálezy vyznačené v obraze a ruční zakrývání tažením myši. */
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   openPdfPreview,
   pixelRectToUserRect,
@@ -112,7 +112,7 @@ function Page({ d, pv, index, focus }: { d: Doc; pv: PdfPreview; index: number; 
         else hide();
       },
       // scrollMargin platí uvnitř posuvného panelu, rootMargin pro celé okno. Starší prohlížeč neznámý údaj přeskočí.
-      { rootMargin: '600px', scrollMargin: '600px' } as IntersectionObserverInit,
+      { rootMargin: '1500px', scrollMargin: '1500px' } as IntersectionObserverInit,
     );
     io.observe(box.current!);
     return () => {
@@ -127,6 +127,21 @@ function Page({ d, pv, index, focus }: { d: Doc; pv: PdfPreview; index: number; 
   };
   const T = page?.transform;
   const pt = (x: number, y: number) => `${T![0] * x + T![2] * y + T![4]},${T![1] * x + T![3] * y + T![5]}`;
+  // Při tažení myší se mění jen kreslený obdélník, nálezy zůstávají.
+  const finds = useMemo(
+    () =>
+      page &&
+      boxes(d, index).map((b) => (
+        <polygon
+          class={`find ${b.hue} ${b.hidden ? 'hid' : 'vis'}${b.sure ? '' : ' unsure'}${b.key === focus ? ' focus' : ''}`}
+          points={b.c.map(([x, y]) => pt(x, y)).join(' ')}
+          onClick={() => S.decide(b.key, !b.hidden)}
+        >
+          <title>{b.title}</title>
+        </polygon>
+      )),
+    [page, focus, S.docs.value, S.decisions.value, S.seen.value, S.typeOn.value, S.settings.value, S.vault],
+  );
   const mine = d.regions.filter((r) => r.page === index);
   const gone = d.removed.includes(index);
   const count = d.opened!.pdf!.pages.length;
@@ -208,15 +223,7 @@ function Page({ d, pv, index, focus }: { d: Doc; pv: PdfPreview; index: number; 
       >
         {page && (
           <svg viewBox={`0 0 ${page.widthPx} ${page.heightPx}`}>
-            {boxes(d, index).map((b) => (
-              <polygon
-                class={`find ${b.hue} ${b.hidden ? 'hid' : 'vis'}${b.sure ? '' : ' unsure'}${b.key === focus ? ' focus' : ''}`}
-                points={b.c.map(([x, y]) => pt(x, y)).join(' ')}
-                onClick={() => S.decide(b.key, !b.hidden)}
-              >
-                <title>{b.title}</title>
-              </polygon>
-            ))}
+            {finds}
             {mine.map((r) => (
               <polygon
                 class="mine"

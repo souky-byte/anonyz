@@ -261,7 +261,12 @@ async function run() {
       let findings = saved?.findings ?? [];
       if (!saved || resumed.app) {
         say('Hledám osobní údaje', 0);
-        findings = await find(opened.text, (p) => say('Hledám osobní údaje', p), opened.hints);
+        const progress = (p: number) => {
+          // Po „Začít znovu“ nebo odebrání dokumentu nemá další dokument na co čekat.
+          if (g !== generation || !docs.value.some((x) => x.id === id)) throw new Error('zrušeno');
+          say('Hledám osobní údaje', p);
+        };
+        findings = await find(opened.text, progress, opened.hints);
         if (saved)
           findings = force(
             findings,

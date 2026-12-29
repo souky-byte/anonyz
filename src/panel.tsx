@@ -6,6 +6,7 @@ import { explain, KIND_NAME } from './docs.ts';
 import { report, type ReportDoc } from './report.ts';
 import * as S from './state.ts';
 import { LABELS, TYPES, type Doc } from './state.ts';
+import type { PiiType } from './detect/types.ts';
 import { hue, Icon, Secret, Segments } from './ui.tsx';
 import { lockKey, type KeyFile } from './vault.ts';
 
@@ -18,83 +19,96 @@ export function save(blob: Blob, name: string) {
 }
 
 export function Panel({ d, groups, onFocus }: { d: Doc; groups: S.Group[]; onFocus: (k: string) => void }) {
-  const [add, setAdd] = useState('');
-  const [msg, setMsg] = useState('');
+  const byType = new Map<PiiType, S.Group[]>();
+  for (const g of groups) {
+    const l = byType.get(g.type);
+    if (l) l.push(g);
+    else byType.set(g.type, [g]);
+  }
   return (
     <>
       <div class="finds">
         <h2>Co se skryje</h2>
         {!groups.length && <p>Nic jsme nenašli. Dokument přesto projděte a chybějící údaje označte.</p>}
         <div class="types">
-          {TYPES.filter((t) => groups.some((g) => g.type === t)).map((t) => {
-            const list = groups.filter((g) => g.type === t);
-            const n = list.filter((g) => S.isHidden(g.key, t)).length;
-            return (
-              <details key={t} class={hue(t)}>
-                <summary>
-                  <i class="dot" />
-                  <span>{LABELS[t][0]}</span>
-                  <span class="num">{n === list.length ? n : `${n} z ${list.length}`}</span>
-                  <input
-                    type="checkbox"
-                    class="switch"
-                    aria-label={`Skrýt: ${LABELS[t][0]}`}
-                    checked={n > 0}
-                    indeterminate={n > 0 && n < list.length}
-                    onClick={(e) => e.stopPropagation()}
-                    onChange={(e) => S.setType(t, e.currentTarget.checked)}
-                  />
-                </summary>
-                <ul>
-                  {list.map((g) => (
-                    <li key={g.key}>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={S.isHidden(g.key, t)}
-                          onChange={(e) => S.decide(g.key, e.currentTarget.checked)}
-                        />
-                        <span class={g.sure || S.seen.value[g.key] ? '' : 'maybe'}>{g.value}</span>
-                      </label>
-                      <button type="button" class="link" title="Ukázat v dokumentu" onClick={() => onFocus(g.key)}>
-                        {g.count}×
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            );
-          })}
+          {TYPES.filter((t) => byType.has(t)).map((t) => (
+            <Kind key={t} t={t} list={byType.get(t)!} onFocus={onFocus} />
+          ))}
         </div>
-        <form
-          class="add"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const n = S.addManual(add);
-            setMsg(n ? `Skryto na ${n} ${n === 1 ? 'místě' : 'místech'}.` : 'V dokumentu jsme to nenašli.');
-            if (n) setAdd('');
-          }}
-        >
-          <label for="dalsi">Něco chybí?</label>
-          <div class="row join">
-            <input
-              id="dalsi"
-              placeholder="Slovo nebo jméno"
-              value={add}
-              onInput={(e) => setAdd(e.currentTarget.value)}
-            />
-            <button type="submit" disabled={!add.trim()}>
-              Skrýt
-            </button>
-          </div>
-          <p role="status" class="soft">
-            {msg ||
-              (d.opened!.pdf ? 'Nebo přetáhněte myší přes plochu na straně.' : 'Nebo text označte myší v dokumentu.')}
-          </p>
-        </form>
+        <AddTerm pdf={!!d.opened!.pdf} />
       </div>
       <Export d={d} />
     </>
+  );
+}
+
+/** Jeden druh údajů. Seznam se vykreslí až po rozbalení, u velké tabulky jde o tisíce řádků. */
+function Kind({ t, list, onFocus }: { t: PiiType; list: S.Group[]; onFocus: (k: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const n = list.filter((g) => S.isHidden(g.key, t)).length;
+  return (
+    <details class={hue(t)} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        <i class="dot" />
+        <span>{LABELS[t][0]}</span>
+        <span class="num">{n === list.length ? n : `${n} z ${list.length}`}</span>
+        <input
+          type="checkbox"
+          class="switch"
+          aria-label={`Skrýt: ${LABELS[t][0]}`}
+          checked={n > 0}
+          indeterminate={n > 0 && n < list.length}
+          onClick={(e) => e.stopPropagation()}
+          onChange={(e) => S.setType(t, e.currentTarget.checked)}
+        />
+      </summary>
+      {open && (
+        <ul>
+          {list.map((g) => (
+            <li key={g.key}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={S.isHidden(g.key, t)}
+                  onChange={(e) => S.decide(g.key, e.currentTarget.checked)}
+                />
+                <span class={g.sure || S.seen.value[g.key] ? '' : 'maybe'}>{g.value}</span>
+              </label>
+              <button type="button" class="link" title="Ukázat v dokumentu" onClick={() => onFocus(g.key)}>
+                {g.count}×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
+  );
+}
+/** Pole „Něco chybí?“ má vlastní stav, aby psaní nepřekreslovalo celý přehled. */
+function AddTerm({ pdf }: { pdf: boolean }) {
+  const [add, setAdd] = useState('');
+  const [msg, setMsg] = useState('');
+  return (
+    <form
+      class="add"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const n = S.addManual(add);
+        setMsg(n ? `Skryto na ${n} ${n === 1 ? 'místě' : 'místech'}.` : 'V dokumentu jsme to nenašli.');
+        if (n) setAdd('');
+      }}
+    >
+      <label for="dalsi">Něco chybí?</label>
+      <div class="row join">
+        <input id="dalsi" placeholder="Slovo nebo jméno" value={add} onInput={(e) => setAdd(e.currentTarget.value)} />
+        <button type="submit" disabled={!add.trim()}>
+          Skrýt
+        </button>
+      </div>
+      <p role="status" class="soft">
+        {msg || (pdf ? 'Nebo přetáhněte myší přes plochu na straně.' : 'Nebo text označte myší v dokumentu.')}
+      </p>
+    </form>
   );
 }
 

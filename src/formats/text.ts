@@ -190,7 +190,7 @@ export function htmlToText(html: string): string {
       else if (c.nodeType === 1) {
         const e = c as Element,
           t = e.localName.toLowerCase();
-        if (/^(?:script|style|template|noscript|svg|math|head)$/.test(t) && t !== 'head') continue;
+        if (/^(?:script|style|template|noscript|svg|math)$/.test(t)) continue;
         if (BLOCK.test(t)) out += '\n';
         go(e);
         if (t === 'td' || t === 'th') out += '\t';

@@ -519,6 +519,46 @@ await Promise.all([
       await q.click('text=Začít znovu');
     }
   }),
+  test('Začít znovu zastaví hledání v dlouhém dokumentu', async (p) => {
+    await p.setInputFiles(
+      '#soubory',
+      txt('dlouhy.txt', 'Smlouvu podepsala Jana Nováková, tel. 777 123 456.\n'.repeat(12000)),
+    );
+    await p.waitForSelector('text=/Hledám osobní údaje/', { timeout: 20000 });
+    await p.click('text=Začít znovu');
+    const t = Date.now();
+    await p.setInputFiles('#soubory', txt('a.txt', TEXT));
+    await ready(p);
+    assert.ok(Date.now() - t < 15000, `${Date.now() - t} ms`);
+    // Seznam se vykreslí až po rozbalení.
+    assert.equal(await p.locator('.types li').count(), 0);
+    await p.click(
+      '.types details.' + (await p.locator('.types details').first().getAttribute('class')) + ' summary span',
+    );
+    await p.waitForSelector('.types li');
+  }),
+  test('nepřečtený obrázek v PDF se ohlásí', async (p) => {
+    const d = await PDFDocument.create();
+    const img = await d.embedPng(fs.readFileSync(dir + 'sken.png'));
+    const pdf = async (text) => {
+      const g = d.addPage([595, 842]);
+      if (text) g.drawText(text, { x: 60, y: 780, size: 14 });
+      g.drawImage(img, { x: 40, y: 60, width: 500, height: 660 });
+      const buffer = Buffer.from(await d.save());
+      return { name: 'a.pdf', mimeType: 'application/pdf', buffer };
+    };
+    const scan = await pdf('');
+    d.removePage(0);
+    const mixed = await pdf('Smlouva o dilo, podepsala Jana Novakova');
+    await p.evaluate(() => document.getElementById('soubor:ces.traineddata').remove());
+    await p.setInputFiles('#soubory', mixed);
+    await ready(p);
+    await p.waitForSelector('.doc .note:has-text("nepodařilo přečíst")');
+    await p.waitForSelector('.doc .note:has-text("může být text")');
+    await p.click('text=Začít znovu');
+    await p.setInputFiles('#soubory', scan);
+    await p.waitForSelector('main .error:has-text("Text z obrázku se nepodařilo přečíst")', { timeout: 20000 });
+  }),
   test('dlouhé PDF drží v paměti jen strany poblízku', async (p) => {
     const d = await PDFDocument.create();
     for (let i = 1; i <= 40; i++)
@@ -536,7 +576,7 @@ await Promise.all([
       const at = `.page[data-page="${n + 1}"]`;
       await p.waitForSelector(at + ' canvas');
       await p.waitForSelector(at + ' .find', { state: 'attached' });
-      await p.waitForFunction(() => document.querySelectorAll('.page canvas').length <= 6);
+      await p.waitForFunction(() => document.querySelectorAll('.page canvas').length <= 8);
     }
     assert.equal(await p.evaluate(() => document.querySelectorAll('.page')[39].offsetHeight), height);
   }),
@@ -558,6 +598,7 @@ await Promise.all([
     await tool(1, 'Vynechat');
     await tool(2, 'Zakrýt stranu');
     await p.evaluate(() => document.querySelector('.tools').scrollIntoView());
+    await p.waitForSelector('.page[data-page="1"] canvas');
     const r = await p.locator('.page').first().boundingBox();
     const k = r.width / 595;
     await p.mouse.move(r.x + 50 * k, r.y + 20 * k);

@@ -170,15 +170,33 @@ export async function openFile(
   if (ext === '.pdf' || IMAGE.test(name)) {
     const input = IMAGE.test(name) ? await imageToPdf(file) : file;
     const { readPdf } = await pdfLibrary();
+    // Knihovna chybu čtení obrázku spolkne a stranu nechá být. Člověk se o ní musí dozvědět.
+    let failure: Error | undefined;
     const pdf = await readPdf(input, {
       assets: await pdfAssets(),
       password,
-      recognizeText: recognize,
+      recognizeText: (...region) =>
+        recognize(...region).catch((e) => {
+          failure ??= e as Error;
+          throw e;
+        }),
       ocrConcurrency: OCR_WORKERS,
       onOcrProgress: (done, total) =>
         total && step(`Čtu text z obrázků, strana ${Math.min(done + 1, total)} z ${total}`, done / total),
     }).finally(releaseOcr);
+    if (failure && !pdf.plainText.trim()) throw new Error(`Text z obrázku se nepodařilo přečíst. ${failure.message}`);
     const notes: string[] = [];
+    if (failure)
+      notes.push(
+        'Text v některých obrázcích se nepodařilo přečíst. Projděte strany a údaje v obrázcích zakryjte tažením myši.',
+      );
+    const unread = pdf.pages
+      .filter((p) => !p.imageOnly && p.ocrMissingLines && !p.ocrReadWords)
+      .map((p) => p.index + 1);
+    if (unread.length)
+      notes.push(
+        `V obrázku na ${unread.length > 1 ? 'stranách' : 'straně'} ${unread.join(', ')} může být text, který jsme nepřečetli. Projděte ${unread.length > 1 ? 'je' : 'ji'} v zobrazení stran.`,
+      );
     const blind = pdf.pages.filter((p) => p.imageOnly && !p.ocrWholePage).map((p) => p.index + 1);
     if (blind.length)
       notes.push(
@@ -327,6 +345,7 @@ async function imageToPdf(file: File): Promise<Blob> {
   g.fillStyle = '#fff';
   g.fillRect(0, 0, c.width, c.height);
   g.drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close();
   const jpg = await new Promise<Blob>((ok, no) =>
     c.toBlob((b) => (b ? ok(b) : no(new Error('Obrázek je příliš velký.'))), 'image/jpeg', 0.92),
   );
@@ -579,6 +598,7 @@ async function redraw(b: Blob, path: string): Promise<Blob | null> {
     c.width = bmp.width;
     c.height = bmp.height;
     c.getContext('2d')!.drawImage(bmp, 0, 0);
+    bmp.close();
     return await toBlob(c, mimeOf(path));
   } catch {
     return null;

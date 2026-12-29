@@ -6,6 +6,7 @@ export async function detectInChunks(
   text: string,
   lanes: number,
   run: (chunk: string, lane: number) => Promise<ModelSpan[]>,
+  /** Výjimka odsud hledání zastaví. */
   onProgress?: (part: number) => void,
 ): Promise<ModelSpan[]> {
   const chunks: [number, number][] = [];
@@ -26,15 +27,24 @@ export async function detectInChunks(
   }
   const out: ModelSpan[] = [];
   let next = 0,
-    done = 0;
+    done = 0,
+    stopped = false;
   const lane = async (n: number) => {
-    for (let c; (c = chunks[next++]);) {
+    for (let c; !stopped && (c = chunks[next++]);) {
       const [from, to] = c;
       for (const s of await run(text.slice(from, to), n))
         out.push({ label: s.label, start: s.start + from, end: s.end + from });
       onProgress?.((done += to - from) / text.length);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(lanes, chunks.length) }, (_, n) => lane(n)));
+  const all = Array.from({ length: Math.min(lanes, chunks.length) }, (_, n) =>
+    lane(n).catch((e) => {
+      stopped = true;
+      throw e;
+    }),
+  );
+  // Vlákno smí mít rozdělaný jen jeden kus, proto se počká na všechna, i když jedno skončí chybou.
+  await Promise.allSettled(all);
+  await Promise.all(all);
   return out.sort((a, b) => a.start - b.start);
 }

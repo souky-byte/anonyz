@@ -297,7 +297,7 @@ function Review({ d }: { d: Doc }) {
   const [focus, setFocus] = useState<string | null>(null);
   const [sel, setSel] = useState<{ t: string; x: number; y: number } | null>(null);
   const body = useRef<HTMLDivElement>(null);
-  const groups = S.groupsOf(d);
+  const groups = useMemo(() => S.groupsOf(d), [d.findings, d.opened, S.vault]);
   const unsure = groups.filter((g) => !g.sure && !S.seen.value[g.key] && S.isTypeOn(g.type));
   const now = unsure.find((g) => g.key === focus) ?? unsure[0];
   const show = (key: string) => {

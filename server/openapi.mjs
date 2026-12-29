@@ -52,6 +52,7 @@ const errors = Object.fromEntries(
     415: 'Nepodporovaný typ obsahu',
     422: 'Dokument nejde bezpečně zpracovat, nic nevydáváme',
     429: 'Plná fronta, zkuste to znovu za dobu z hlavičky Retry-After',
+    503: 'Server se vypíná, zkuste to znovu za dobu z hlavičky Retry-After',
     504: 'Vypršel časový limit',
   }).map(([k, description]) => [k, { description, content: json(ref('Error')) }]),
 );

@@ -339,7 +339,10 @@ export const looksLikeName = (v: string) =>
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
 /** Výraz ze slovníku platí pro celá slova. Hvězdička zastoupí libovolné písmeno a číslice: „Krupičk*“. */
 export const termRegex = (term: string) =>
-  new RegExp(`(?<![\\p{L}\\p{N}])${escape(term).replaceAll('\\*', '[\\p{L}\\p{N}]*')}(?![\\p{L}\\p{N}])`, 'giu');
+  new RegExp(
+    `(?<![\\p{L}\\p{N}])${escape(term.replace(/\*+/g, '*')).replaceAll('\\*', '[\\p{L}\\p{N}]*')}(?![\\p{L}\\p{N}])`,
+    'giu',
+  );
 
 type Span = { start: number; end: number; type: PiiType };
 /** Úseky určené člověkem nebo slovníkem. Se staršími nálezy se sloučí a skryjí se vždy. */

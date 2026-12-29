@@ -1,8 +1,9 @@
 // node test/unit.mjs   – jádro bez modelu a bez prohlížeče: klíče údajů, značky, slovník, JSON a rychlost
 import assert from 'node:assert/strict';
 import { detectInChunks } from '../src/chunks.ts';
-import { applyDictionary, detect, force, Identity, oldKey, policy } from '../src/detect/index.ts';
+import { applyDictionary, detect, force, Identity, oldKey, policy, termRegex } from '../src/detect/index.ts';
 import { readJson, writeJson } from '../src/json.ts';
+import { compile } from '../src/settings.ts';
 import { applySpans, writeText } from '../src/text.ts';
 import { isToken, restoreSpans, Vault } from '../src/vault.ts';
 let failed = 0;
@@ -132,6 +133,36 @@ await test('dělení na kusy nic nevynechá', async () => {
     text.length,
   );
   assert.equal(spans.map((s) => text.slice(s.start, s.end)).join(''), text);
+});
+await test('zrušené hledání skončí hned a uvolní vlákna', async () => {
+  let runs = 0,
+    active = 0;
+  await assert.rejects(
+    detectInChunks(
+      'Věta. '.repeat(20000),
+      3,
+      async () => {
+        runs++;
+        active++;
+        await new Promise((ok) => setTimeout(ok, 5 * runs));
+        active--;
+        return [];
+      },
+      () => {
+        throw new Error('zrušeno');
+      },
+    ),
+    /zrušeno/,
+  );
+  assert.equal(runs, 3);
+  assert.equal(active, 0);
+});
+await test('hvězdičky za sebou nezdrží', () => {
+  const t = performance.now();
+  assert.ok(!compile('a' + '*'.repeat(12) + 'b').test('a'.repeat(5000) + '!'));
+  assert.ok(!termRegex('a' + '*'.repeat(12) + 'b').test('a'.repeat(5000) + '!'));
+  assert.ok(compile('ZAM-**').test('ZAM-12'));
+  assert.ok(performance.now() - t < 1000);
 });
 // Hranice jsou proti běžnému stroji mnohonásobné. Zachytí jen výpočet, který roste s druhou mocninou délky.
 await test('rychlost na dlouhých a nepřátelských vstupech', async () => {
