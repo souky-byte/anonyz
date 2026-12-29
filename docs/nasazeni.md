@@ -105,7 +105,7 @@ docker run --rm --network none -v "$PWD/spisy:/data" --user "$(id -u):$(id -g)" 
 
 Projde i podsložky, originály nemění. Dokumenty s nejistými nálezy uloží zvlášť do `ke-kontrole`. Výchozí je černý pruh, volby vypíše `anonyz --napoveda`. Pro společné nastavení přidejte `--nastaveni /data/anonyz-nastaveni.json`.
 
-Protokol obsahuje původní názvy souborů, nezveřejňujte ho.
+Protokol obsahuje původní názvy souborů, nezveřejňujte ho. S volbou `--nazvy puvodni` zmizí z názvu souboru a složky jen jména, která se skryla v daném dokumentu. Když jméno ze složky v některém dokumentu není, složka u něj zůstane čitelná. Pro zveřejnění proto nechte výchozí obecné názvy.
 
 ## Hlídaná složka
 

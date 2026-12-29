@@ -1,5 +1,26 @@
 # Změny
 
+## Připravuje se
+
+**Opravené úniky**
+- Uložená práce otevřená v kopii se zamčeným nastavením dřív obešla nový slovník a zůstala označená jako zkontrolovaná. Teď platí nynější nastavení a dokument se kontroluje znovu.
+- „Odstranit všechna čísla“ nechávalo v Excelu a OpenDocument data, vzorce a buňky schované pod sloučenými. Volba teď platí i pro uložení jako text.
+- Příkazová řádka s `--nazvy puvodni` nechávala v názvu složky jméno, které se v dokumentu skrylo.
+
+**Opravené chyby**
+- Podobné, ale různé údaje (`a.1@firma.cz` a `a1@firma.cz`, 1.11. a 11.1., 1,50 a 150 Kč) dostaly stejnou značku a po vrácení se spletly.
+- Dokument s více než 9 000 různými údaji jednoho druhu se zasekl.
+- Anonymizovaný JSON zůstane platným JSON.
+- Slovník si poradí i se 150 tisíci výskyty.
+- Kdo z fronty serveru odejde, uvolní místo dalším. Plná fronta odmítne dokument dřív, než ho celý přijme.
+
+**Rychlost**
+- Krátký text přes API je hotový asi pětkrát rychleji (1,4 s → 0,25 s), vrácení údajů přes desetkrát.
+- Hledání v dokumentu o 400 stranách trvá mimo model třetinu času. Dlouhé řádky mezer nebo znaků už ho nezdrží.
+- Náhled PDF drží v paměti jen strany poblízku. Sto stran zabere kolem 0,5 GB místo 1,5 GB a víc.
+
+Práci uloženou ve verzi 0.2.0 jde otevřít, dokumenty se v ní znovu prohledají. Opačně to nejde.
+
 ## 0.2.0
 
 **Pro každého**
