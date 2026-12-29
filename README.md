@@ -47,7 +47,7 @@ Nastavení uložíte do souboru, do prohlížeče, nebo přímo do nové kopie a
 
 ## Na počítači nebo z flashky
 
-Přenosný balíček `anonyz-0.2.0.zip` vytvoří příkazy z části [Vývoj](#vývoj). Rozbalte ho na flashku nebo do počítače a otevřete `anonyz.html`. Nic víc není potřeba ve Windows, macOS ani Linuxu. Stačí aktuální Chrome, Edge, Firefox nebo Safari.
+**[Stáhněte poslední verzi](https://github.com/souky-byte/anonyz/releases/latest)** (soubor `anonyz-0.2.0.zip`), rozbalte ho na flashku nebo do počítače a otevřete `anonyz.html`. Nic víc není potřeba ve Windows, macOS ani Linuxu. Stačí aktuální Chrome, Edge, Firefox nebo Safari.
 
 Skript `instalovat-windows.cmd` nebo `instalovat-linux-macos.sh` zkopíruje aplikaci do počítače. Ve Windows a Linuxu přidá i položku do nabídky. Práva správce nepotřebuje.
 
@@ -58,7 +58,7 @@ git clone https://github.com/souky-byte/anonyz.git && cd anonyz
 docker compose up -d --build
 ```
 
-Aplikace poběží na http://127.0.0.1:8080. Internet potřebuje jen sestavení. Návody:
+Aplikace poběží na http://127.0.0.1:8080. Internet potřebuje jen sestavení. Hotový obraz bez sestavování je u [poslední verze](https://github.com/souky-byte/anonyz/releases/latest): stáhněte `anonyz-0.2.0-docker.tar.gz`, pusťte `docker load < anonyz-0.2.0-docker.tar.gz` a `docker compose up -d --no-build`. Návody:
 
 - **[Nasazení](docs/nasazeni.md):** společné nastavení, HTTPS s přihlášením, Kubernetes, Linux bez Dockeru, server bez internetu, provoz
 - **[API](docs/api.md):** příklady pro curl, Python, JavaScript a C#
@@ -140,7 +140,7 @@ Anonyz stojí na modelu [newmean-pii-large](https://huggingface.co/newmean-ai/pi
 
 Anonyz finds personal data in Czech and Slovak documents, lets you review it, and saves a copy without it. It reads PDF, DOCX, DOC, RTF, XLSX, PPTX, ODT, ODS, EML, HTML, plain text, scans and photos.
 
-- **Desktop or USB stick:** one HTML file with the model, OCR and fonts inside. It opens from disk in a current browser, and its Content-Security-Policy blocks all network access.
+- **Desktop or USB stick:** [download the latest release](https://github.com/souky-byte/anonyz/releases/latest), one HTML file with the model, OCR and fonts inside. It opens from disk in a current browser, and its Content-Security-Policy blocks all network access.
 - **Company server:** `docker compose up -d --build` serves the same page. Set `ANONYZ_API_KEY` to enable the REST API, described at `/api/v1/openapi.json`. Documents stay in memory and the container has no route to the internet.
 - **Batch work:** a command line tool and a watched folder, both in the same Docker image.
 - **Your own rules:** word lists, patterns and data types, shared across the company by one settings file.
