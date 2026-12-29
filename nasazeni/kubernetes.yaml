@@ -35,7 +35,7 @@ spec:
       securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: { type: RuntimeDefault } }
       containers:
         - name: anonyz
-          image: registry.firma.local/anonyz:0.2.0
+          image: registry.firma.local/anonyz:0.3.0
           ports: [{ name: http, containerPort: 8080 }]
           env:
             - { name: ANONYZ_API_KEY_FILE, value: /klice/klice }

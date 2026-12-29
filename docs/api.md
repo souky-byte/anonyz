@@ -136,4 +136,5 @@ Vrátí i pole `unknown` se značkami, které v klíči nejsou. Umí text a soub
 | 413 | `too-large` | Soubor je větší než 50 MB |
 | 422 | `password`, `unprocessable` | Dokument je zamčený, poškozený, nebo ho nejde bezpečně vyčistit. Žádný soubor se nevydá. |
 | 429 | `busy` | Plná fronta. Zkuste to znovu za dobu z hlavičky `Retry-After`. |
+| 503 | `stopping` | Server se právě vypíná. Zkuste to znovu za dobu z hlavičky `Retry-After`. |
 | 504 | `timeout` | Dokument se nestihl. Zvyšte `ANONYZ_TIMEOUT`, nebo ho rozdělte. |

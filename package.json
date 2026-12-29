@@ -1,6 +1,6 @@
 {
   "name": "anonyz",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Offline anonymizace dokumentů: vše běží v jednom HTML souboru, data neopustí zařízení.",
   "license": "Apache-2.0",
@@ -11,11 +11,12 @@
   "scripts": {
     "vendor": "node scripts/vendor.mjs",
     "licenses": "node scripts/licenses.mjs",
-    "check": "tsc --noEmit",
+    "check": "tsc --noEmit && prettier --check .",
+    "format": "prettier --write .",
     "build": "node build.mjs",
     "package": "node build.mjs && node scripts/package.mjs",
     "test:files": "node test/make-files.mjs && node test/make-scan.mjs",
-    "test": "node test/bench.mjs",
+    "test": "node test/unit.mjs && node test/bench.mjs",
     "test:e2e": "node test/e2e.mjs",
     "test:api": "node test/api.mjs",
     "test:cli": "node test/cli.mjs",
@@ -41,6 +42,7 @@
     "@types/node": "26.6.12",
     "esbuild": "0.28.2",
     "playwright": "1.64.0",
+    "prettier": "3.10.3",
     "typescript": "7.1.2"
   }
 }

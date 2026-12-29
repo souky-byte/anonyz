@@ -7,14 +7,21 @@ const ENDING = /(?:eho|emu|ymi|ych|iho|imu|ovi|ami|ach|ech|ym|im|em|ou|um|a|e|i|
 /** Společný základ všech pádů: Marek, Marka, Markovi → mark; Eliška, Elišce → elisk; Dvořák, Dvořákové → dvorak. */
 export function stem(word: string): string {
   let w = deaccent(word.toLowerCase());
-  const cut = (re: RegExp) => { const c = w.replace(re, ''); if (c.length >= 3) w = c; };
+  const cut = (re: RegExp) => {
+    const c = w.replace(re, '');
+    if (c.length >= 3) w = c;
+  };
   if (/ov(?:a|e|ou|ych|ym|ymi)$/.test(w)) cut(/ov(?:a|e|ou|ych|ym|ymi)$/);
   else cut(ENDING);
-  return w.replace(/([^aeiouy])e([kclrn])$/, '$1$2').replace(/c$/, 'k').replace(/[zg]$/, 'h');
+  return w
+    .replace(/([^aeiouy])e([kclrn])$/, '$1$2')
+    .replace(/c$/, 'k')
+    .replace(/[zg]$/, 'h');
 }
 
 /** Ženský tvar příjmení (Nováková, Novotné, Veselou) má jinou značku než mužský. */
-export const isFeminine = (word: string) => /(?:ov(?:a|e|ou)|[áé]|ou)$/.test(word.toLowerCase()) || /ova$/.test(deaccent(word.toLowerCase()));
+export const isFeminine = (word: string) =>
+  /(?:ov(?:a|e|ou)|[áé]|ou)$/.test(word.toLowerCase()) || /ova$/.test(deaccent(word.toLowerCase()));
 
 const set = (s: string) => new Set(s.trim().split(/\s+/).map(stem));
 
@@ -41,13 +48,18 @@ Beránek Tomášek Vlk Zima Vondráček Slavík Adámek Pešek Macháček Machal
 Kovács Horváth Tóth Varga Nagy Baláž Molnár Szabó Balog Lukáč Kováč Kováčik Hudák Šimko`);
 
 /** Slova s velkým písmenem, která sama nejsou jménem člověka. */
-export const NOT_NAME = new Set(`
+export const NOT_NAME = new Set(
+  `
 montaz demontaz oprava opravy servis revize doprava material instalace dodavka prace smlouva smlouvy kupni najemni pracovni darovaci prodavajici kupujici pronajimatel najemce zamestnavatel zamestnanec objednatel zhotovitel dodavatel odberatel darce obdarovany veritel dluznik
 jmeno prijmeni adresa telefon tel mobil email e-mail narozeni narozen narozena datum rodne cislo bydliste ulice obec mesto psc stat okres kraj pacient klient klientka zakaznik uzivatel vec predmet popis cena mzda mzdy mezd platy odmena odmeny osloveni celkem soucet souhrn prehled mesic tyden rok hodiny uvazek smena oddeleni pozice funkce dluh projekt akce spis zakazka hotel budova klinika kod nazev skupina tym plat
 ceska republika praha brno ostrava plzen olomouc liberec okresni krajsky mestsky soud urad ministerstvo policie rozsudek usneseni zakon obcansky zakonik notar exekutor
 dobry den dekuji prosim zdravim ahoj ano ne dne za ve na do od po pri podle pokud kdyz jak co kde kontakt poznamka priloha strana clanek cast svedek svedkyne ridic ridicka starosta mistostarosta mistostarostka reditel reditelka predseda jednatel zapsala zapsal vystavil vystavila vyrizuje vyridil vyridila schvalil schvalila podepsal podepsala overil overila zpracoval zpracovala kontroloval kontrolovala prevzal prevzala predal predala
 leden unor brezen duben kveten cerven cervenec srpen zari rijen listopad prosinec pondeli utery streda ctvrtek patek sobota nedele hlasovani pritomni skoda skoda-auto zs ms info warn error debug server
-pan pani pane slecna panu pana panem panove manzel manzelka manzelum manzele syn dcera otec matka vnuk vnucka bratr sestra doc prof mgr ing mudr judr phdr bc rndr mvdr paeddr phd csc dis mba dr`.trim().split(/\s+/));
+pan pani pane slecna panu pana panem panove manzel manzelka manzelum manzele syn dcera otec matka vnuk vnucka bratr sestra doc prof mgr ing mudr judr phdr bc rndr mvdr paeddr phd csc dis mba dr`
+    .trim()
+    .split(/\s+/),
+);
 
 /** Víceslovné názvy, ve kterých příjmení není příjmení. */
-export const PLACE_PHRASE = /(?:Hradec|Dvůr|Městec) Králové|Mal(?:á|é|ou) Stran[aěuy]|Čern(?:ý|ém|ého) Most\p{L}*|Nov(?:á|é|ý|ém|ou) (?:Pak|Měst|Jičín|Bor|Ves)\p{L}*|Svoboda nad Úpou|Karlov[aoyě]\p{L}* (?:Var|Most|náměstí)\p{L}*/gu;
+export const PLACE_PHRASE =
+  /(?:Hradec|Dvůr|Městec) Králové|Mal(?:á|é|ou) Stran[aěuy]|Čern(?:ý|ém|ého) Most\p{L}*|Nov(?:á|é|ý|ém|ou) (?:Pak|Měst|Jičín|Bor|Ves)\p{L}*|Svoboda nad Úpou|Karlov[aoyě]\p{L}* (?:Var|Most|náměstí)\p{L}*/gu;
