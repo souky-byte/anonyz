@@ -1,0 +1,2 @@
+# Hromadné zformátování, ať ho git blame přeskočí: git config blame.ignoreRevsFile .git-blame-ignore-revs
+6d59b08aa7dbb37e02990cb51f415634ea3cb4d5
