@@ -12,6 +12,7 @@
 Příprava je v [README](README.md#vývoj). Před odesláním pusťte:
 
 ```sh
+npm run format                 # jednotná úprava kódu, CI ji kontroluje
 npm run check && npm run build && npm run test:files
 npm test                       # úspěšnost hledání, nesmí klesnout
 npm run test:api && npm run test:cli

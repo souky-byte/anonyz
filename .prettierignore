@@ -1,0 +1,11 @@
+# Texty a data, ne kód
+*.md
+*.json
+*.yaml
+*.yml
+*.html
+test/corpus/
+test/fixtures/
+test/files/
+dist/
+vendor/

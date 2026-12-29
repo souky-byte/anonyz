@@ -19,7 +19,9 @@ async function load(name: string) {
   const b64 = el.textContent!.trim();
   const U8 = Uint8Array as unknown as { fromBase64?: (s: string) => Uint8Array<ArrayBuffer> };
   const gz = U8.fromBase64 ? U8.fromBase64(b64) : Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-  return new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  return new Uint8Array(
+    await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
+  );
 }
 
 const urls = new Map<string, Promise<string>>();
@@ -38,14 +40,22 @@ async function virtual(path: string): Promise<Uint8Array<ArrayBuffer> | null> {
 }
 
 // PDF.js žádá modulový worker a při otevření z disku ho ještě obalí dalším. Safari takový nespustí, proto dostane rovnou obyčejný skript.
-const NativeWorker = globalThis.Worker; let pdfWorkerUrl = '';
-globalThis.Worker = class extends NativeWorker { constructor(url: string | URL, options?: WorkerOptions) { super(options?.type === 'module' ? pdfWorkerUrl : url); } };
+const NativeWorker = globalThis.Worker;
+let pdfWorkerUrl = '';
+globalThis.Worker = class extends NativeWorker {
+  constructor(url: string | URL, options?: WorkerOptions) {
+    super(options?.type === 'module' ? pdfWorkerUrl : url);
+  }
+};
 export const loadPdfWorker = async () => (pdfWorkerUrl = await assetUrl('pdf.worker.js'));
 
 const nativeFetch = globalThis.fetch.bind(globalThis);
 globalThis.fetch = async (input, init) => {
   const url = input instanceof Request ? input.url : String(input);
   if (/^(?:blob|data):/.test(url)) return nativeFetch(input, init);
-  if (url.startsWith(BASE)) { const b = await virtual(url.slice(BASE.length)); return b ? new Response(b) : new Response(null, { status: 404 }); }
+  if (url.startsWith(BASE)) {
+    const b = await virtual(url.slice(BASE.length));
+    return b ? new Response(b) : new Response(null, { status: 404 });
+  }
   throw new TypeError('Síť je v této aplikaci vypnutá.');
 };
