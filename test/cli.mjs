@@ -97,6 +97,13 @@ await Promise.all([
     assert.ok(!/Rozdělen|Hedvika|606 111/.test(csv), csv);
     assert.equal(fs.existsSync(path.join(v, 'zakerny.docx')), true);
   }),
+  test('složka se jménem z dokumentu', async (d, put) => {
+    // V názvu souboru jméno není, prozradila by ho jen složka.
+    put('vstup/Spis Hedvika Brůnová/2025/smlouva.txt', 'Smlouvu podepsala Hedvika Brůnová.');
+    const r = await cli([path.join(d, 'vstup'), '--vystup', path.join(d, 'v'), '--nazvy', 'puvodni']).done;
+    assert.equal(r.code, 0, r.out);
+    assert.deepEqual(tree(path.join(d, 'v')), ['Spis X/2025/smlouva-anonymni.txt']);
+  }),
   test('značky, klíč s heslem a pokračování', async (d, put) => {
     put('vstup/a.txt', 'Volala Jana Nováková, tel. 777 123 456.');
     const h = put('heslo.txt', 'tajne-heslo\n');

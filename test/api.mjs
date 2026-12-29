@@ -180,9 +180,58 @@ await Promise.all([
     });
     assert.ok(!/12345|77\/AB/.test(a.text), a.text);
     const r = await post('/api/v1/anonymize', form('a.xlsx', read('listy.xlsx'), { removeNumbers: true }));
-    assert.ok(!present(await dump(bytes(r)), ['31000', '312', '160']).length);
+    // Čísla ve značkách jsou náhodná a mohla by se s hledanými shodovat.
+    const s = await dump(bytes(r));
+    assert.deepEqual(present(s.replace(/\[[A-Z]+_\d+\]/g, ''), ['31000', '312', '160']), [], s);
     const b = await post('/api/v1/anonymize', { text: 'x', options: { patterns: [{ name: 'a', pattern: '/(/' }] } });
     assert.equal(b.status, 400);
+  }),
+  ...['xlsx', 'ods'].map((ext) =>
+    test(`všechna čísla pryč i s daty a vzorci: ${ext}`, async () => {
+      const src = fs.readFileSync(new URL(`./fixtures/vzorce.${ext}`, import.meta.url));
+      // Bez skrývání osobních údajů, aby bylo vidět, že data a čísla mizí sama.
+      const options = { removeNumbers: true, types: ['EMAIL'], style: 'bar' };
+      const numbers = /41250|4125|8053050008|29285|1980-03-05|5\. ?3\. ?1980/;
+      assert.match(await dump(src), numbers);
+      const z = await JSZip.loadAsync(src);
+      if (ext === 'xlsx') {
+        // Datum zapsané přímo v buňce, tak ho ukládá třeba Google Tabulky nebo openpyxl
+        const n = 'xl/worksheets/sheet1.xml';
+        const x = await z.file(n).async('string');
+        z.file(n, x.replace('</sheetData>', '<row r="99"><c r="A99" t="d"><v>1980-03-05</v></c></row></sheetData>'));
+      }
+      const file = await z.generateAsync({ type: 'nodebuffer' });
+      const r = await post('/api/v1/anonymize', form('a.' + ext, file, options));
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      const s = await dump(bytes(r));
+      assert.ok(!numbers.test(s), numbers.exec(s)?.[0]);
+      const main = ext === 'ods' ? 'content.xml' : 'xl/worksheets/sheet1.xml';
+      const x = await (await JSZip.loadAsync(bytes(r))).file(main).async('string');
+      assert.ok(!/<f[ >]|table:formula|office:date-value/.test(x), 'vzorec nebo datum');
+      assert.match(s, /Listová/);
+      const t = await post('/api/v1/anonymize', form('a.' + ext, file, { ...options, output: 'text' }));
+      assert.equal(t.status, 200, JSON.stringify(t.body));
+      const plain = t.body.text ?? bytes(t).toString('utf8');
+      assert.ok(/Listová/.test(plain) && !numbers.test(plain), plain);
+    }),
+  ),
+  test('JSON zůstane platný', async () => {
+    const src = { jmeno: 'Jana Nováková', mail: 'jana@firma.cz', telefon: 777123456, stav: [true, null, 7] };
+    const raw = JSON.stringify(src).replaceAll('á', '\\u00e1').replace('@', '\\u0040');
+    const r = await post('/api/v1/anonymize', form('a.json', Buffer.from(raw)));
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const o = JSON.parse(bytes(r).toString('utf8'));
+    assert.match(o.jmeno, /^\[OSOBA_\d+\]$/);
+    assert.match(o.mail, /^\[EMAIL_\d+\]$/);
+    assert.match(String(o.telefon), /^\[TELEFON_\d+\]$/);
+    assert.deepEqual(o.stav, src.stav);
+  }),
+  test('podobné e-maily se vrátí přesně', async () => {
+    const t = 'Pište na jan.1@firma.cz, jan1@firma.cz nebo jan-1@firma.cz.';
+    const a = await text(t);
+    assert.equal(new Set(a.text.match(/EMAIL_\d+/g)).size, 3, a.text);
+    const b = await post('/api/v1/restore', { text: a.text, options: { key: a.key } });
+    assert.equal(b.body.text, t);
   }),
   test('sloupce tabulky bez adres buněk', async () => {
     // Adresa buňky je v .xlsx nepovinná, některé programy ji nezapisují
@@ -300,6 +349,52 @@ if (server) {
     const n = (s) => many.filter((r) => r.status === s).length;
     assert.equal(n(200) + n(429), 40);
     assert.ok(n(429) > 0 && n(200) >= 20, `${n(200)}/${n(429)}`);
+  });
+  await test('kdo odejde z fronty, uvolní místo', async () => {
+    const p = await start(18947, {
+      ANONYZ_API_KEY: KEY,
+      ANONYZ_THREADS: 1,
+      ANONYZ_JOBS: 1,
+      ANONYZ_QUEUE: 2,
+      ANONYZ_METRICS: 1,
+    });
+    const at = 'http://127.0.0.1:18947';
+    const send = (t, signal) =>
+      fetch(at + '/api/v1/detect', {
+        method: 'POST',
+        signal,
+        headers: { authorization: 'Bearer ' + KEY, 'content-type': 'application/json' },
+        body: JSON.stringify({ text: t }),
+      }).then(
+        (r) => r.status,
+        () => 0,
+      );
+    const waiting = async (n) => {
+      for (const end = Date.now() + 5000; Date.now() < end; await new Promise((r) => setTimeout(r, 20)))
+        if ((await (await fetch(at + '/metrics')).text()).includes(`anonyz_queue ${n}\n`)) return;
+      throw new Error(`ve frontě nejsou ${n}`);
+    };
+    try {
+      for (const end = Date.now() + 15000; Date.now() < end; await new Promise((r) => setTimeout(r, 50)))
+        if ((await fetch(at + '/ready')).ok) break;
+      const c = new AbortController(),
+        first = new AbortController();
+      const long = send('Jan Novák volal. '.repeat(20000), first.signal);
+      await new Promise((r) => setTimeout(r, 200));
+      const two = [send('Jan', c.signal), send('Jan', c.signal)];
+      await waiting(2);
+      assert.equal(await send('Jan'), 429);
+      c.abort();
+      await Promise.all(two);
+      await waiting(0);
+      const next = send('Jan Novák');
+      await waiting(1);
+      first.abort();
+      await long;
+      assert.equal(await next, 200);
+    } finally {
+      p.kill('SIGKILL');
+    }
   });
   const stop = (p, sig = 'SIGTERM') =>
     new Promise((ok) => {

@@ -462,6 +462,84 @@ await Promise.all([
     const s = await z.file('dokument-02.txt').async('string');
     assert.ok(/Petr Svoboda/.test(s) && !/Modrý|Nováková/.test(s), s);
   }),
+  test('práce uložená jinde nesmí obejít zamčené nastavení', async (p) => {
+    const input = txt('a.txt', 'Projekt Leden vede Petr Svoboda, a.1@firma.cz a a1@firma.cz. Termín 1.11.2025.');
+    await p.setInputFiles('#soubory', input);
+    await ready(p);
+    await p.click('mark:has-text("Petr Svoboda")');
+    await p.waitForSelector('mark.vis:has-text("Petr Svoboda")');
+    await p.fill('#dalsi', 'Termín');
+    await p.click('.add button');
+    await p.check('#kontrola');
+    await p.click('#prace');
+    const w = await saveDoc(p, '[role=dialog] .secret button');
+    // Stejná kopie: otevře se přesně tak, jak byla uložená.
+    await p.click('text=Začít znovu');
+    await p.setInputFiles('#soubory', w.f);
+    await p.waitForSelector('#kontrola:checked', { timeout: 20000 });
+    assert.equal(await p.locator('.doc .note').count(), 0);
+    // Soubor z verze 0.2.0 nemá nastavení ani verzi a e-maily v něm mají společný klíč.
+    const z = await JSZip.loadAsync(w.buf);
+    const work = JSON.parse(await z.file('prace.json').async('string'));
+    assert.equal(work.verze, 2);
+    const { settings, app, ...old } = work;
+    z.file(
+      'prace.json',
+      JSON.stringify({
+        ...old,
+        verze: 1,
+        decisions: { ...old.decisions, 'DATUM:1112025': true, 'EMAIL:a1@firmacz': false },
+      }),
+    );
+    const v1 = {
+      name: 'stara.anonyz',
+      mimeType: 'application/octet-stream',
+      buffer: await z.generateAsync({ type: 'nodebuffer' }),
+    };
+    await tab(p, 'Nastavení');
+    await p.fill('#n-skryt', 'Projekt Leden\nPetr Svoboda');
+    await p.click('summary');
+    await p.check('label:has-text("Zamknout nastavení") input');
+    const c = await saveDoc(p, '#n-kopie');
+    const x = await p.context().browser().newContext({ acceptDownloads: true });
+    const q = await x.newPage();
+    q.setDefaultTimeout(8000);
+    q.setDefaultNavigationTimeout(30000);
+    q.on('pageerror', (e) => errors.push(e.message));
+    q.on('dialog', (d) => d.accept());
+    await q.goto(pathToFileURL(c.f).href);
+    for (const file of [w.f, v1]) {
+      await q.setInputFiles('#soubory', file);
+      await ready(q);
+      await q.waitForSelector('.doc .note:has-text("jiným nastavením")');
+      assert.equal(await q.isChecked('#kontrola'), false);
+      const s = await saved(q);
+      assert.ok(!/Leden|Svoboda|firma|Termín/.test(s), s);
+      if (file === v1) assert.ok(!/1\.11\.2025/.test(s), s);
+      await q.click('text=Začít znovu');
+    }
+  }),
+  test('dlouhé PDF drží v paměti jen strany poblízku', async (p) => {
+    const d = await PDFDocument.create();
+    for (let i = 1; i <= 40; i++)
+      d.addPage([595, 842]).drawText(`Strana ${i}: Jana Novakova, 777 123 456`, { x: 40, y: 700 });
+    await p.setInputFiles('#soubory', {
+      name: 'a.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(await d.save()),
+    });
+    await ready(p);
+    await p.waitForSelector('.page canvas');
+    const height = await p.evaluate(() => document.querySelectorAll('.page')[39].offsetHeight);
+    for (const n of [10, 25, 39, 0]) {
+      await p.evaluate((n) => document.querySelectorAll('.page')[n].scrollIntoView(), n);
+      const at = `.page[data-page="${n + 1}"]`;
+      await p.waitForSelector(at + ' canvas');
+      await p.waitForSelector(at + ' .find', { state: 'attached' });
+      await p.waitForFunction(() => document.querySelectorAll('.page canvas').length <= 6);
+    }
+    assert.equal(await p.evaluate(() => document.querySelectorAll('.page')[39].offsetHeight), height);
+  }),
   test('strany PDF: vynechat, zakrýt celou a na všech', async (p) => {
     const d = await PDFDocument.create();
     for (let i = 1; i <= 4; i++) {
@@ -567,6 +645,11 @@ await Promise.all([
     const z = await JSZip.loadAsync(o.buf);
     const x = await z.file('xl/worksheets/sheet4.xml').async('string');
     assert.ok(!/31000|312|<f>/.test(x), x);
+    // Volba platí i pro uložení jako text.
+    await p.click('button:has-text("Jen text")');
+    assert.ok(await p.isChecked('#cisla'));
+    const t = (await saveDoc(p)).buf.toString('utf8').replace(/\[[A-Z]+_\d+\]/g, '');
+    assert.ok(!/31000|312/.test(t), t);
   }),
   test('složka i s podsložkou', async (p) => {
     const f = path.join(outDir, 'slozka');
