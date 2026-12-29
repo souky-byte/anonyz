@@ -1,7 +1,7 @@
 # Nastavení patří do souboru .env vedle tohoto souboru, vzor je v .env.vzor. Návod: docs/nasazeni.md
 services:
   anonyz:
-    image: anonyz:0.2.0
+    image: anonyz:0.3.0
     build: .
     ports:
       # Výchozí nastavení pustí jen tento počítač.
@@ -36,7 +36,7 @@ services:
   # Hlídaná složka: docker compose --profile slozka up -d
   slozka:
     profiles: [slozka]
-    image: anonyz:0.2.0
+    image: anonyz:0.3.0
     build: .
     command: ["anonyz", "/data/vstup", "--vystup", "/data/vystup", "--ke-kontrole", "/data/ke-kontrole", "--hotovo", "/data/hotovo", "--protokol", "/data/protokol.csv", "--sledovat"]
     # Kontejner zapisuje do složky data jako tento uživatel. Zjistíte ho příkazem id.

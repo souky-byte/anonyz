@@ -47,7 +47,7 @@ Nastavení uložíte do souboru, do prohlížeče, nebo přímo do nové kopie a
 
 ## Na počítači nebo z flashky
 
-**[Stáhněte poslední verzi](https://github.com/souky-byte/anonyz/releases/latest)** (soubor `anonyz-0.2.0.zip`), rozbalte ho na flashku nebo do počítače a otevřete `anonyz.html`. Nic víc není potřeba ve Windows, macOS ani Linuxu. Stačí aktuální Chrome, Edge, Firefox nebo Safari.
+**[Stáhněte poslední verzi](https://github.com/souky-byte/anonyz/releases/latest)** (soubor `anonyz-0.3.0.zip`), rozbalte ho na flashku nebo do počítače a otevřete `anonyz.html`. Nic víc není potřeba ve Windows, macOS ani Linuxu. Stačí aktuální Chrome, Edge, Firefox nebo Safari.
 
 Skript `instalovat-windows.cmd` nebo `instalovat-linux-macos.sh` zkopíruje aplikaci do počítače. Ve Windows a Linuxu přidá i položku do nabídky. Práva správce nepotřebuje.
 
@@ -58,7 +58,7 @@ git clone https://github.com/souky-byte/anonyz.git && cd anonyz
 docker compose up -d --build
 ```
 
-Aplikace poběží na http://127.0.0.1:8080. Internet potřebuje jen sestavení. Hotový obraz bez sestavování je u [poslední verze](https://github.com/souky-byte/anonyz/releases/latest): stáhněte `anonyz-0.2.0-docker.tar.gz`, pusťte `docker load < anonyz-0.2.0-docker.tar.gz` a `docker compose up -d --no-build`. Návody:
+Aplikace poběží na http://127.0.0.1:8080. Internet potřebuje jen sestavení. Hotový obraz bez sestavování je u [poslední verze](https://github.com/souky-byte/anonyz/releases/latest): stáhněte `anonyz-0.3.0-docker.tar.gz`, pusťte `docker load < anonyz-0.3.0-docker.tar.gz` a `docker compose up -d --no-build`. Návody:
 
 - **[Nasazení](docs/nasazeni.md):** společné nastavení, HTTPS s přihlášením, Kubernetes, Linux bez Dockeru, server bez internetu, provoz
 - **[API](docs/api.md):** příklady pro curl, Python, JavaScript a C#
@@ -69,7 +69,7 @@ Aplikace poběží na http://127.0.0.1:8080. Internet potřebuje jen sestavení.
 Příkazová řádka projde celou složku:
 
 ```sh
-docker run --rm --network none -v "$PWD:/data" --user "$(id -u):$(id -g)" anonyz:0.2.0 \
+docker run --rm --network none -v "$PWD:/data" --user "$(id -u):$(id -g)" anonyz:0.3.0 \
   anonyz /data/spisy --vystup /data/anonymni --ke-kontrole /data/ke-kontrole
 ```
 

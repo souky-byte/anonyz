@@ -1,8 +1,8 @@
 # Změny
 
-## Připravuje se
+## 0.3.0
 
-**Opravené úniky**
+**Opravené úniky.** Kdo používá 0.2.0, ať přejde na novou verzi:
 - Uložená práce otevřená v kopii se zamčeným nastavením dřív obešla nový slovník a zůstala označená jako zkontrolovaná. Teď platí nynější nastavení a dokument se kontroluje znovu.
 - „Odstranit všechna čísla“ nechávalo v Excelu a OpenDocument data, vzorce a buňky schované pod sloučenými. Volba teď platí i pro uložení jako text.
 - Příkazová řádka s `--nazvy puvodni` nechávala v názvu složky jméno, které se v dokumentu skrylo.
