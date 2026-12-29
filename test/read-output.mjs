@@ -175,5 +175,10 @@ export async function dump(buf) {
   }
   return s;
 }
-const flat = (s) => s.replace(/\s+/g, '').toLowerCase();
+// Čísla ve značkách jsou náhodná: [TELEFON_2605] není uniklé „605“.
+const flat = (s) =>
+  s
+    .replace(/\s+/g, '')
+    .replace(/(\[[A-Z]+_)\d{4,6}\]/g, '$1]')
+    .toLowerCase();
 export const present = (s, list) => list.filter((x) => flat(s).includes(flat(x)));

@@ -180,9 +180,8 @@ await Promise.all([
     });
     assert.ok(!/12345|77\/AB/.test(a.text), a.text);
     const r = await post('/api/v1/anonymize', form('a.xlsx', read('listy.xlsx'), { removeNumbers: true }));
-    // Čísla ve značkách jsou náhodná a mohla by se s hledanými shodovat.
     const s = await dump(bytes(r));
-    assert.deepEqual(present(s.replace(/\[[A-Z]+_\d+\]/g, ''), ['31000', '312', '160']), [], s);
+    assert.deepEqual(present(s, ['31000', '312', '160']), [], s);
     const b = await post('/api/v1/anonymize', { text: 'x', options: { patterns: [{ name: 'a', pattern: '/(/' }] } });
     assert.equal(b.status, 400);
   }),
